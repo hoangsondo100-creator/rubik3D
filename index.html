@@ -1,0 +1,499 @@
+﻿﻿<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Rubik 3D</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: #181a1f;
+      font-family: monospace;
+    }
+    canvas {
+      display: block;
+    }
+    #hud {
+      position: fixed;
+      top: 18px;
+      left: 22px;
+      color: rgba(255, 255, 255, 0.85);
+      font-size: 16px;
+      line-height: 1.6;
+      pointer-events: none;
+      user-select: none;
+    }
+    #status {
+      color: #4ade80;
+      font-weight: bold;
+    }
+    #controls-bar {
+      position: fixed;
+      top: 18px;
+      right: 22px;
+      display: flex;
+      gap: 8px;
+      z-index: 10;
+    }
+    .ctrl-btn {
+      background: rgba(255, 255, 255, 0.08);
+      color: rgba(255, 255, 255, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-family: monospace;
+      font-size: 13px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .ctrl-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+    .ctrl-btn:active {
+      transform: translateY(1px);
+    }
+    #hint {
+      position: fixed;
+      bottom: 14px;
+      left: 22px;
+      color: rgba(255, 255, 255, 0.45);
+      font-size: 12px;
+      pointer-events: none;
+      user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div id="timer">00:00.00</div>
+    <div id="moves">Moves: 0</div>
+    <div id="status"></div>
+  </div>
+  <div id="controls-bar">
+    <button id="btn-scramble" class="ctrl-btn" type="button">Scramble</button>
+    <button id="btn-undo" class="ctrl-btn" type="button">Undo</button>
+    <button id="btn-reset" class="ctrl-btn" type="button">Reset</button>
+  </div>
+  <div id="hint">Kéo chuột: xoay tầng / camera | Space: xáo trộn | Z: hoàn tác | R: đặt lại</div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <script>
+    // 1. KHỞI TẠO KHÔNG GIAN 3D
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(5.5, 4.5, 6.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.enablePan = false;
+
+    // 2. TẠO 27 VIÊN RUBIK
+    const cubies = [];
+    const rubikGroup = new THREE.Group();
+    scene.add(rubikGroup);
+
+    // +X (Đỏ), -X (Cam), +Y (Trắng), -Y (Vàng), +Z (Xanh lá), -Z (Xanh dương)
+    const colors = [0xb71234, 0xff5800, 0xffffff, 0xffd500, 0x009b48, 0x0046ad];
+    const innerColor = 0x111111;
+    const geometry = new THREE.BoxGeometry(0.94, 0.94, 0.94);
+    const edges = new THREE.EdgesGeometry(geometry);
+    const lineMat = new THREE.LineBasicMaterial({ color: 0x050505 });
+
+    for (let x = -1; x <= 1; x++) {
+      for (let y = -1; y <= 1; y++) {
+        for (let z = -1; z <= 1; z++) {
+          const materials = [
+            new THREE.MeshBasicMaterial({ color: x === 1 ? colors[0] : innerColor }),
+            new THREE.MeshBasicMaterial({ color: x === -1 ? colors[1] : innerColor }),
+            new THREE.MeshBasicMaterial({ color: y === 1 ? colors[2] : innerColor }),
+            new THREE.MeshBasicMaterial({ color: y === -1 ? colors[3] : innerColor }),
+            new THREE.MeshBasicMaterial({ color: z === 1 ? colors[4] : innerColor }),
+            new THREE.MeshBasicMaterial({ color: z === -1 ? colors[5] : innerColor })
+          ];
+
+          const mesh = new THREE.Mesh(geometry, materials);
+          mesh.position.set(x, y, z);
+          mesh.userData.initPos = new THREE.Vector3(x, y, z);
+          mesh.userData.initQuat = mesh.quaternion.clone();
+
+          const line = new THREE.LineSegments(edges, lineMat);
+          mesh.add(line);
+
+          rubikGroup.add(mesh);
+          cubies.push(mesh);
+        }
+      }
+    }
+
+    // 3. BIẾN TƯƠNG TÁC, LỊCH SỬ & ĐỒNG HỒ
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    let isDragging = false;
+    let isAnimating = false;
+    let startMouse = new THREE.Vector2();
+    let intersectPoint = null;
+    let intersectNormal = null;
+    let selectedCubie = null;
+
+    const pivot = new THREE.Group();
+    scene.add(pivot);
+    let activeCubies = [];
+    let rotationAxis = null;
+    let targetAngle = 0;
+    let currentAngle = 0;
+    let scrambleQueue = [];
+    let moveHistory = [];
+    let isUndoing = false;
+
+    // Chỉnh tốc độ xoay tại đây (0.1 = chậm mượt, 0.25 = vừa, 0.45 = nhanh)
+    let rotateSpeed = 0.25;
+
+    let moveCount = 0;
+    let isScrambled = false;
+    let isTimerRunning = false;
+    let startTime = 0;
+    let timerInterval = null;
+
+    function formatTime(ms) {
+      const minutes = Math.floor(ms / 60000);
+      const seconds = Math.floor((ms % 60000) / 1000);
+      const centis = Math.floor((ms % 1000) / 10);
+      return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(centis).padStart(2, '0')}`;
+    }
+
+    function updateHUD() {
+      document.getElementById('moves').textContent = `Moves: ${moveCount}`;
+    }
+
+    function startTimer() {
+      if (isTimerRunning) return;
+      isTimerRunning = true;
+      startTime = performance.now();
+      timerInterval = setInterval(() => {
+        document.getElementById('timer').textContent = formatTime(performance.now() - startTime);
+      }, 30);
+    }
+
+    function stopTimer() {
+      isTimerRunning = false;
+      clearInterval(timerInterval);
+    }
+
+    function resetStats() {
+      stopTimer();
+      moveCount = 0;
+      isScrambled = false;
+      document.getElementById('timer').textContent = '00:00.00';
+      document.getElementById('status').textContent = '';
+      updateHUD();
+    }
+
+    function checkSolved() {
+      const normals = [
+        new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
+        new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
+        new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
+      ];
+      const localDirs = [
+        new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
+        new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
+        new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
+      ];
+
+      for (const n of normals) {
+        let faceColor = null;
+        for (const c of cubies) {
+          if (Math.round(c.position.dot(n)) === 1) {
+            for (let i = 0; i < 6; i++) {
+              const worldDir = localDirs[i].clone().applyQuaternion(c.quaternion).round();
+              if (worldDir.equals(n)) {
+                const hex = c.material[i].color.getHex();
+                if (faceColor === null) faceColor = hex;
+                else if (faceColor !== hex) return false;
+              }
+            }
+          }
+        }
+      }
+      return true;
+    }
+
+    function getMouseNDC(event) {
+      mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+    }
+
+    // 4. ĐIỀU KHIỂN CHUỘT & PHÍM BẤM
+    window.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('#controls-bar')) return;
+      if (isAnimating || scrambleQueue.length > 0) return;
+      getMouseNDC(e);
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(cubies);
+
+      if (intersects.length > 0) {
+        controls.enabled = false;
+        isDragging = true;
+        startMouse.set(e.clientX, e.clientY);
+        selectedCubie = intersects[0].object;
+        intersectPoint = intersects[0].point.clone();
+        intersectNormal = intersects[0].face.normal.clone().transformDirection(selectedCubie.matrixWorld).round();
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isDragging || isAnimating) return;
+
+      const deltaX = e.clientX - startMouse.x;
+      const deltaY = e.clientY - startMouse.y;
+      if (Math.hypot(deltaX, deltaY) < 15) return;
+
+      isDragging = false;
+
+      // Hai trục hợp lệ cho tầng là 2 trục vuông góc với pháp tuyến mặt đang chạm
+      const validAxes = ['x', 'y', 'z'].filter(ax => Math.abs(intersectNormal[ax]) < 0.5);
+      if (validAxes.length < 2) {
+        controls.enabled = true;
+        return;
+      }
+
+      // Chuyển hướng kéo chuột (2D màn hình) sang vector 3D theo hướng phải và hướng lên của camera
+      const rightVec = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+      const upVec = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+      const screenDrag3D = new THREE.Vector3()
+        .addScaledVector(rightVec, deltaX)
+        .addScaledVector(upVec, -deltaY);
+
+      let bestAxis = null;
+      let bestScore = 0;
+      let bestSign = 1;
+
+      for (const axis of validAxes) {
+        const axisVec = new THREE.Vector3(
+          axis === 'x' ? 1 : 0,
+          axis === 'y' ? 1 : 0,
+          axis === 'z' ? 1 : 0
+        );
+
+        const radiusVec = selectedCubie.position.clone();
+        radiusVec[axis] = 0;
+        const tangentDir = new THREE.Vector3().crossVectors(axisVec, radiusVec);
+        if (tangentDir.lengthSq() < 0.001) {
+          tangentDir.crossVectors(axisVec, intersectNormal);
+        }
+        tangentDir.normalize();
+
+        const score = screenDrag3D.dot(tangentDir);
+        if (Math.abs(score) > Math.abs(bestScore)) {
+          bestScore = score;
+          bestAxis = axis;
+          bestSign = Math.sign(score);
+        }
+      }
+
+      if (!bestAxis || bestSign === 0) {
+        controls.enabled = true;
+        return;
+      }
+
+      rotationAxis = bestAxis;
+      targetAngle = bestSign * (Math.PI / 2);
+      startLayerRotation(selectedCubie.position[rotationAxis]);
+    });
+
+    window.addEventListener('pointerup', () => {
+      isDragging = false;
+      if (!isAnimating && scrambleQueue.length === 0) controls.enabled = true;
+    });
+
+    function startLayerRotation(layerCoord) {
+      isAnimating = true;
+      currentAngle = 0;
+      pivot.rotation.set(0, 0, 0);
+      pivot.updateMatrixWorld();
+
+      const roundedCoord = Math.round(layerCoord);
+      activeCubies = cubies.filter(c => Math.round(c.position[rotationAxis]) === roundedCoord);
+      activeCubies.forEach(c => pivot.attach(c));
+    }
+
+    function scrambleCube(moves = 20) {
+      if (isAnimating || scrambleQueue.length > 0) return;
+      resetStats();
+      moveHistory = [];
+      isScrambled = true;
+
+      const axes = ['x', 'y', 'z'];
+      const layers = [-1, 0, 1];
+      const dirs = [1, -1];
+
+      for (let i = 0; i < moves; i++) {
+        scrambleQueue.push({
+          axis: axes[Math.floor(Math.random() * 3)],
+          layer: layers[Math.floor(Math.random() * 3)],
+          angle: dirs[Math.floor(Math.random() * 2)] * (Math.PI / 2)
+        });
+      }
+
+      controls.enabled = false;
+      runNextScrambleMove();
+    }
+
+    function runNextScrambleMove() {
+      if (scrambleQueue.length === 0) {
+        controls.enabled = true;
+        return;
+      }
+      const nextMove = scrambleQueue.shift();
+      rotationAxis = nextMove.axis;
+      targetAngle = nextMove.angle;
+      startLayerRotation(nextMove.layer);
+    }
+
+    function undoMove() {
+      if (isAnimating || scrambleQueue.length > 0 || moveHistory.length === 0) return;
+      const lastMove = moveHistory.pop();
+      isUndoing = true;
+      controls.enabled = false;
+      rotationAxis = lastMove.axis;
+      targetAngle = -lastMove.angle;
+      startLayerRotation(lastMove.layer);
+    }
+
+    function resetCube() {
+      scrambleQueue = [];
+      moveHistory = [];
+      isUndoing = false;
+      isAnimating = false;
+      currentAngle = 0;
+      targetAngle = 0;
+      pivot.rotation.set(0, 0, 0);
+      pivot.updateMatrixWorld();
+
+      cubies.forEach(c => {
+        rubikGroup.add(c);
+        c.position.copy(c.userData.initPos);
+        c.quaternion.copy(c.userData.initQuat);
+        c.updateMatrix();
+      });
+
+      resetStats();
+      controls.enabled = true;
+    }
+
+    document.getElementById('btn-scramble').addEventListener('click', () => {
+      scrambleCube(20);
+    });
+    document.getElementById('btn-undo').addEventListener('click', () => {
+      undoMove();
+    });
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      resetCube();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        scrambleCube(20);
+      } else if (e.code === 'KeyR') {
+        e.preventDefault();
+        resetCube();
+      } else if (e.code === 'KeyZ') {
+        e.preventDefault();
+        undoMove();
+      }
+    });
+
+    // 5. VÒNG LẶP HIỂN THỊ
+    function animate() {
+      requestAnimationFrame(animate);
+
+      if (isAnimating) {
+        const step = targetAngle * rotateSpeed;
+        if (Math.abs(targetAngle - currentAngle) <= Math.abs(step)) {
+          const completedAngle = targetAngle;
+          const completedAxis = rotationAxis;
+          const wasScrambling = scrambleQueue.length > 0;
+
+          pivot.rotation[completedAxis] = completedAngle;
+          pivot.updateMatrixWorld();
+
+          activeCubies.forEach(c => {
+            rubikGroup.attach(c);
+            c.position.set(
+              Math.round(c.position.x),
+              Math.round(c.position.y),
+              Math.round(c.position.z)
+            );
+            c.rotation.x = Math.round(c.rotation.x / (Math.PI / 2)) * (Math.PI / 2);
+            c.rotation.y = Math.round(c.rotation.y / (Math.PI / 2)) * (Math.PI / 2);
+            c.rotation.z = Math.round(c.rotation.z / (Math.PI / 2)) * (Math.PI / 2);
+            c.updateMatrix();
+          });
+
+          const roundedLayer = activeCubies.length > 0
+            ? Math.round(activeCubies[0].position[completedAxis])
+            : 0;
+
+          pivot.rotation.set(0, 0, 0);
+          pivot.updateMatrixWorld();
+          activeCubies = [];
+          currentAngle = 0;
+          targetAngle = 0;
+          isAnimating = false;
+
+          if (!isUndoing) {
+            moveHistory.push({
+              axis: completedAxis,
+              layer: roundedLayer,
+              angle: completedAngle
+            });
+          }
+          isUndoing = false;
+
+          if (!wasScrambling) {
+            if (isScrambled && !isTimerRunning) {
+              startTimer();
+            }
+            moveCount++;
+            updateHUD();
+
+            if (isScrambled && checkSolved()) {
+              stopTimer();
+              isScrambled = false;
+              document.getElementById('status').textContent = 'HOÀN THÀNH!';
+            }
+          }
+
+          if (scrambleQueue.length > 0) {
+            runNextScrambleMove();
+          } else {
+            controls.enabled = true;
+          }
+        } else {
+          currentAngle += step;
+          pivot.rotation[rotationAxis] = currentAngle;
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>
