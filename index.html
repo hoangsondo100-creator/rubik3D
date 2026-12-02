@@ -315,13 +315,13 @@
         return;
       }
 
-      const drag2D = new THREE.Vector2(deltaX, -deltaY).normalize();
+      const drag2D = new THREE.Vector2(
+        deltaX / window.innerWidth,
+        -deltaY / window.innerHeight
+      ).normalize();
+
       const origin3D = intersectPoint.clone();
       const originNDC = origin3D.clone().project(camera);
-      const originScreen = new THREE.Vector2(
-        (originNDC.x * 0.5 + 0.5) * window.innerWidth,
-        (-originNDC.y * 0.5 + 0.5) * window.innerHeight
-      );
 
       let bestAxis = null;
       let bestScore = 0;
@@ -336,13 +336,12 @@
 
         const moveDir3D = new THREE.Vector3().crossVectors(axisVec, intersectNormal).normalize();
         const sampleNDC = origin3D.clone().add(moveDir3D).project(camera);
-        const sampleScreen = new THREE.Vector2(
-          (sampleNDC.x * 0.5 + 0.5) * window.innerWidth,
-          (-sampleNDC.y * 0.5 + 0.5) * window.innerHeight
-        );
 
-        const dir2D = sampleScreen.sub(originScreen);
-        if (dir2D.lengthSq() < 1e-4) continue;
+        const dir2D = new THREE.Vector2(
+          (sampleNDC.x - originNDC.x) * 0.5,
+          (sampleNDC.y - originNDC.y) * 0.5
+        );
+        if (dir2D.lengthSq() < 1e-6) continue;
         dir2D.normalize();
 
         const score = drag2D.dot(dir2D);
