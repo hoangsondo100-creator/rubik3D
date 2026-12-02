@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <title>Rubik 3D</title>
+  <title>Rubik 3D - Hoàng Sơn</title>
   <style>
     body {
       margin: 0;
@@ -204,17 +204,16 @@
     let moveHistory = [];
     let isUndoing = false;
 
-    // Tùy chỉnh số bước xáo trộn và tốc độ xoay tầng
     let scrambleSteps = 20;
     let rotateSpeed = 0.25;
 
+    // Trạng thái ván chơi: 'IDLE' (chưa xáo), 'READY' (xáo xong, chờ xoay), 'SOLVING' (đang giải)
+    let gameState = 'IDLE';
     let moveCount = 0;
-    let isScrambled = false;
-    let isTimerRunning = false;
     let startTime = 0;
     let timerInterval = null;
 
-    // Bảng quy đổi ký hiệu Speedcube chuẩn (cwDir: chiều kim đồng hồ khi nhìn thẳng vào mặt đó)
+    // Bảng quy đổi ký hiệu Speedcube chuẩn (6 mặt ngoài, không có tầng giữa M)
     const NOTATION_MAP = {
       KeyR: { axis: 'x', layer: 1, cwDir: -1 },
       KeyL: { axis: 'x', layer: -1, cwDir: 1 },
@@ -236,8 +235,7 @@
     }
 
     function startTimer() {
-      if (isTimerRunning) return;
-      isTimerRunning = true;
+      if (timerInterval !== null) return;
       startTime = performance.now();
       timerInterval = setInterval(() => {
         document.getElementById('timer').textContent = formatTime(performance.now() - startTime);
@@ -245,17 +243,28 @@
     }
 
     function stopTimer() {
-      isTimerRunning = false;
-      clearInterval(timerInterval);
+      if (timerInterval !== null) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
     }
 
     function resetStats() {
       stopTimer();
+      gameState = 'IDLE';
       moveCount = 0;
-      isScrambled = false;
       document.getElementById('timer').textContent = '00:00.00';
       document.getElementById('status').textContent = '';
       updateHUD();
+    }
+
+    // Gọi ngay khi người chơi bắt đầu nước xoay đầu tiên
+    function onUserMoveStarted() {
+      if (isScrambling) return;
+      if (gameState === 'READY') {
+        gameState = 'SOLVING';
+        startTimer();
+      }
     }
 
     function checkSolved() {
@@ -312,7 +321,7 @@
     });
 
     window.addEventListener('pointermove', (e) => {
-      if (!isDragging || isAnimating) return;
+      if (!isDragging || isAnimating || isScrambling) return;
 
       const deltaX = e.clientX - startMouse.x;
       const deltaY = e.clientY - startMouse.y;
@@ -375,6 +384,7 @@
 
       rotationAxis = bestAxis;
       targetAngle = bestSign * (Math.PI / 2);
+      onUserMoveStarted();
       startLayerRotation(selectedCubie.position[rotationAxis]);
     });
 
@@ -404,6 +414,7 @@
       rotationAxis = moveSpec.axis;
       const dir = isPrime ? -moveSpec.cwDir : moveSpec.cwDir;
       targetAngle = dir * (Math.PI / 2);
+      onUserMoveStarted();
       startLayerRotation(moveSpec.layer);
     }
 
@@ -411,7 +422,6 @@
       if (isAnimating || isScrambling || scrambleQueue.length > 0) return;
       resetStats();
       moveHistory = [];
-      isScrambled = true;
       isScrambling = true;
 
       const axes = ['x', 'y', 'z'];
@@ -433,6 +443,7 @@
     function runNextScrambleMove() {
       if (scrambleQueue.length === 0) {
         isScrambling = false;
+        gameState = 'READY';
         controls.enabled = true;
         return;
       }
@@ -474,31 +485,34 @@
       controls.enabled = true;
     }
 
-    // Chọn số bước xáo trộn: 10 / 20 / 30
     document.querySelectorAll('#scramble-steps-group .seg-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('#scramble-steps-group .seg-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         scrambleSteps = Number(btn.dataset.steps);
+        btn.blur();
       });
     });
 
-    // Chọn tốc độ xoay tầng: Chậm / Vừa / Siêu tốc
     document.querySelectorAll('#speed-group .seg-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('#speed-group .seg-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         rotateSpeed = Number(btn.dataset.speed);
+        btn.blur();
       });
     });
 
-    document.getElementById('btn-scramble').addEventListener('click', () => {
+    document.getElementById('btn-scramble').addEventListener('click', (e) => {
+      e.currentTarget.blur();
       scrambleCube(scrambleSteps);
     });
-    document.getElementById('btn-undo').addEventListener('click', () => {
+    document.getElementById('btn-undo').addEventListener('click', (e) => {
+      e.currentTarget.blur();
       undoMove();
     });
-    document.getElementById('btn-reset').addEventListener('click', () => {
+    document.getElementById('btn-reset').addEventListener('click', (e) => {
+      e.currentTarget.blur();
       resetCube();
     });
 
@@ -555,7 +569,7 @@
           targetAngle = 0;
           isAnimating = false;
 
-          if (!isUndoing) {
+          if (!wasScrambling && !isUndoing) {
             moveHistory.push({
               axis: completedAxis,
               layer: roundedLayer,
@@ -564,28 +578,27 @@
           }
           isUndoing = false;
 
-          if (!wasScrambling) {
-            if (isScrambled && !isTimerRunning) {
-              startTimer();
-            }
-            moveCount++;
-            updateHUD();
-
-            if (isScrambled && checkSolved()) {
-              stopTimer();
-              isScrambled = false;
-              document.getElementById('status').textContent = 'HOÀN THÀNH!';
-            }
-          }
-
           if (wasScrambling) {
             if (scrambleQueue.length > 0) {
               runNextScrambleMove();
             } else {
               isScrambling = false;
+              gameState = 'READY';
+              document.getElementById('status').textContent = 'SẴN SÀNG';
               controls.enabled = true;
             }
           } else {
+            if (gameState === 'SOLVING') {
+              document.getElementById('status').textContent = '';
+              moveCount++;
+              updateHUD();
+
+              if (checkSolved()) {
+                stopTimer();
+                gameState = 'IDLE';
+                document.getElementById('status').textContent = 'HOÀN THÀNH!';
+              }
+            }
             controls.enabled = true;
           }
         } else {
