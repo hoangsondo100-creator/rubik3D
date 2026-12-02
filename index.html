@@ -1,4 +1,4 @@
-﻿﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
@@ -32,8 +32,26 @@
       top: 18px;
       right: 22px;
       display: flex;
+      flex-wrap: wrap;
+      align-items: center;
       gap: 8px;
       z-index: 10;
+    }
+    .ctrl-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 6px;
+      padding: 3px 6px;
+      color: rgba(255, 255, 255, 0.72);
+      font-size: 12px;
+      user-select: none;
+    }
+    .ctrl-label {
+      margin-right: 2px;
+      opacity: 0.8;
     }
     .ctrl-btn {
       background: rgba(255, 255, 255, 0.08);
@@ -46,10 +64,27 @@
       cursor: pointer;
       user-select: none;
     }
-    .ctrl-btn:hover {
+    .seg-btn {
+      background: transparent;
+      color: rgba(255, 255, 255, 0.75);
+      border: 1px solid transparent;
+      border-radius: 4px;
+      padding: 3px 7px;
+      font-family: monospace;
+      font-size: 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .ctrl-btn:hover, .seg-btn:hover {
       background: rgba(255, 255, 255, 0.18);
     }
-    .ctrl-btn:active {
+    .seg-btn.active {
+      background: rgba(74, 222, 128, 0.22);
+      color: #4ade80;
+      border-color: rgba(74, 222, 128, 0.45);
+      font-weight: bold;
+    }
+    .ctrl-btn:active, .seg-btn:active {
       transform: translateY(1px);
     }
     #hint {
@@ -69,11 +104,27 @@
     <div id="moves">Moves: 0</div>
     <div id="status"></div>
   </div>
+
   <div id="controls-bar">
+    <div class="ctrl-group" id="scramble-steps-group">
+      <span class="ctrl-label">Steps:</span>
+      <button class="seg-btn" data-steps="10" type="button">10</button>
+      <button class="seg-btn active" data-steps="20" type="button">20</button>
+      <button class="seg-btn" data-steps="30" type="button">30</button>
+    </div>
+
+    <div class="ctrl-group" id="speed-group">
+      <span class="ctrl-label">Speed:</span>
+      <button class="seg-btn" data-speed="0.12" type="button">Chậm</button>
+      <button class="seg-btn active" data-speed="0.25" type="button">Vừa</button>
+      <button class="seg-btn" data-speed="0.55" type="button">Siêu tốc</button>
+    </div>
+
     <button id="btn-scramble" class="ctrl-btn" type="button">Scramble</button>
     <button id="btn-undo" class="ctrl-btn" type="button">Undo</button>
     <button id="btn-reset" class="ctrl-btn" type="button">Reset</button>
   </div>
+
   <div id="hint">Kéo chuột: xoay tầng / camera | Space: xáo trộn | Z: hoàn tác | R: đặt lại</div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -152,7 +203,8 @@
     let moveHistory = [];
     let isUndoing = false;
 
-    // Chỉnh tốc độ xoay tại đây (0.1 = chậm mượt, 0.25 = vừa, 0.45 = nhanh)
+    // Tùy chỉnh số bước xáo trộn và tốc độ xoay tầng
+    let scrambleSteps = 20;
     let rotateSpeed = 0.25;
 
     let moveCount = 0;
@@ -257,19 +309,19 @@
 
       isDragging = false;
 
-      // Hai trục hợp lệ cho tầng là 2 trục vuông góc với pháp tuyến mặt đang chạm
       const validAxes = ['x', 'y', 'z'].filter(ax => Math.abs(intersectNormal[ax]) < 0.5);
-      if (validAxes.length < 2) {
+      if (validAxes.length < 2 || !selectedCubie) {
         controls.enabled = true;
         return;
       }
 
-      // Chuyển hướng kéo chuột (2D màn hình) sang vector 3D theo hướng phải và hướng lên của camera
-      const rightVec = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-      const upVec = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-      const screenDrag3D = new THREE.Vector3()
-        .addScaledVector(rightVec, deltaX)
-        .addScaledVector(upVec, -deltaY);
+      const drag2D = new THREE.Vector2(deltaX, -deltaY).normalize();
+      const origin3D = intersectPoint.clone();
+      const originNDC = origin3D.clone().project(camera);
+      const originScreen = new THREE.Vector2(
+        (originNDC.x * 0.5 + 0.5) * window.innerWidth,
+        (-originNDC.y * 0.5 + 0.5) * window.innerHeight
+      );
 
       let bestAxis = null;
       let bestScore = 0;
@@ -282,19 +334,27 @@
           axis === 'z' ? 1 : 0
         );
 
-        const radiusVec = selectedCubie.position.clone();
-        radiusVec[axis] = 0;
-        const tangentDir = new THREE.Vector3().crossVectors(axisVec, radiusVec);
-        if (tangentDir.lengthSq() < 0.001) {
-          tangentDir.crossVectors(axisVec, intersectNormal);
-        }
-        tangentDir.normalize();
+        const moveDir3D = new THREE.Vector3().crossVectors(axisVec, intersectNormal).normalize();
+        const sampleNDC = origin3D.clone().add(moveDir3D).project(camera);
+        const sampleScreen = new THREE.Vector2(
+          (sampleNDC.x * 0.5 + 0.5) * window.innerWidth,
+          (-sampleNDC.y * 0.5 + 0.5) * window.innerHeight
+        );
 
-        const score = screenDrag3D.dot(tangentDir);
+        const dir2D = sampleScreen.sub(originScreen);
+        if (dir2D.lengthSq() < 1e-4) continue;
+        dir2D.normalize();
+
+        const score = drag2D.dot(dir2D);
         if (Math.abs(score) > Math.abs(bestScore)) {
           bestScore = score;
           bestAxis = axis;
-          bestSign = Math.sign(score);
+
+          const radial = selectedCubie.position.clone();
+          radial[axis] = 0;
+          const rightHandTangent = new THREE.Vector3().crossVectors(axisVec, radial);
+          const signFlip = rightHandTangent.lengthSq() > 1e-4 && rightHandTangent.dot(moveDir3D) < 0 ? -1 : 1;
+          bestSign = Math.sign(score) * signFlip;
         }
       }
 
@@ -324,7 +384,7 @@
       activeCubies.forEach(c => pivot.attach(c));
     }
 
-    function scrambleCube(moves = 20) {
+    function scrambleCube(moves = scrambleSteps) {
       if (isAnimating || scrambleQueue.length > 0) return;
       resetStats();
       moveHistory = [];
@@ -388,8 +448,26 @@
       controls.enabled = true;
     }
 
+    // Chọn số bước xáo trộn: 10 / 20 / 30
+    document.querySelectorAll('#scramble-steps-group .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#scramble-steps-group .seg-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        scrambleSteps = Number(btn.dataset.steps);
+      });
+    });
+
+    // Chọn tốc độ xoay tầng: Chậm / Vừa / Siêu tốc
+    document.querySelectorAll('#speed-group .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#speed-group .seg-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        rotateSpeed = Number(btn.dataset.speed);
+      });
+    });
+
     document.getElementById('btn-scramble').addEventListener('click', () => {
-      scrambleCube(20);
+      scrambleCube(scrambleSteps);
     });
     document.getElementById('btn-undo').addEventListener('click', () => {
       undoMove();
@@ -401,7 +479,7 @@
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Space') {
         e.preventDefault();
-        scrambleCube(20);
+        scrambleCube(scrambleSteps);
       } else if (e.code === 'KeyR') {
         e.preventDefault();
         resetCube();
@@ -432,10 +510,7 @@
               Math.round(c.position.y),
               Math.round(c.position.z)
             );
-            c.rotation.x = Math.round(c.rotation.x / (Math.PI / 2)) * (Math.PI / 2);
-            c.rotation.y = Math.round(c.rotation.y / (Math.PI / 2)) * (Math.PI / 2);
-            c.rotation.z = Math.round(c.rotation.z / (Math.PI / 2)) * (Math.PI / 2);
-            c.updateMatrix();
+            c.updateMatrixWorld();
           });
 
           const roundedLayer = activeCubies.length > 0
