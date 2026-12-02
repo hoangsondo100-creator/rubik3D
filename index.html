@@ -200,6 +200,7 @@
     let targetAngle = 0;
     let currentAngle = 0;
     let scrambleQueue = [];
+    let isScrambling = false;
     let moveHistory = [];
     let isUndoing = false;
 
@@ -295,7 +296,7 @@
     // 4. ĐIỀU KHIỂN CHUỘT & PHÍM BẤM
     window.addEventListener('pointerdown', (e) => {
       if (e.target.closest('#controls-bar')) return;
-      if (isAnimating || scrambleQueue.length > 0) return;
+      if (isAnimating || isScrambling || scrambleQueue.length > 0) return;
       getMouseNDC(e);
       raycaster.setFromCamera(mouse, camera);
       const intersects = raycaster.intersectObjects(cubies);
@@ -379,7 +380,7 @@
 
     window.addEventListener('pointerup', () => {
       isDragging = false;
-      if (!isAnimating && scrambleQueue.length === 0) controls.enabled = true;
+      if (!isAnimating && !isScrambling && scrambleQueue.length === 0) controls.enabled = true;
     });
 
     function startLayerRotation(layerCoord) {
@@ -394,7 +395,7 @@
     }
 
     function executeNotationMove(code, isPrime = false) {
-      if (isAnimating || scrambleQueue.length > 0) return;
+      if (isAnimating || isScrambling || scrambleQueue.length > 0) return;
       const moveSpec = NOTATION_MAP[code];
       if (!moveSpec) return;
 
@@ -407,10 +408,11 @@
     }
 
     function scrambleCube(moves = scrambleSteps) {
-      if (isAnimating || scrambleQueue.length > 0) return;
+      if (isAnimating || isScrambling || scrambleQueue.length > 0) return;
       resetStats();
       moveHistory = [];
       isScrambled = true;
+      isScrambling = true;
 
       const axes = ['x', 'y', 'z'];
       const layers = [-1, 1];
@@ -430,6 +432,7 @@
 
     function runNextScrambleMove() {
       if (scrambleQueue.length === 0) {
+        isScrambling = false;
         controls.enabled = true;
         return;
       }
@@ -440,7 +443,7 @@
     }
 
     function undoMove() {
-      if (isAnimating || scrambleQueue.length > 0 || moveHistory.length === 0) return;
+      if (isAnimating || isScrambling || scrambleQueue.length > 0 || moveHistory.length === 0) return;
       const lastMove = moveHistory.pop();
       isUndoing = true;
       controls.enabled = false;
@@ -451,6 +454,7 @@
 
     function resetCube() {
       scrambleQueue = [];
+      isScrambling = false;
       moveHistory = [];
       isUndoing = false;
       isAnimating = false;
@@ -525,7 +529,7 @@
         if (Math.abs(targetAngle - currentAngle) <= Math.abs(step)) {
           const completedAngle = targetAngle;
           const completedAxis = rotationAxis;
-          const wasScrambling = scrambleQueue.length > 0;
+          const wasScrambling = isScrambling;
 
           pivot.rotation[completedAxis] = completedAngle;
           pivot.updateMatrixWorld();
@@ -574,8 +578,13 @@
             }
           }
 
-          if (scrambleQueue.length > 0) {
-            runNextScrambleMove();
+          if (wasScrambling) {
+            if (scrambleQueue.length > 0) {
+              runNextScrambleMove();
+            } else {
+              isScrambling = false;
+              controls.enabled = true;
+            }
           } else {
             controls.enabled = true;
           }
