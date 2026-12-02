@@ -125,7 +125,7 @@
     <button id="btn-reset" class="ctrl-btn" type="button">Reset</button>
   </div>
 
-  <div id="hint">Kéo chuột: xoay tầng / camera | Space: xáo trộn | Z: hoàn tác | R: đặt lại</div>
+  <div id="hint">Chuột: xoay tầng / camera | Phím R, L, U, D, F, B (+Shift ngược chiều) | Space: xáo trộn | Z: hoàn tác | Esc: đặt lại</div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -212,6 +212,16 @@
     let isTimerRunning = false;
     let startTime = 0;
     let timerInterval = null;
+
+    // Bảng quy đổi ký hiệu Speedcube chuẩn (cwDir: chiều kim đồng hồ khi nhìn thẳng vào mặt đó)
+    const NOTATION_MAP = {
+      KeyR: { axis: 'x', layer: 1, cwDir: -1 },
+      KeyL: { axis: 'x', layer: -1, cwDir: 1 },
+      KeyU: { axis: 'y', layer: 1, cwDir: -1 },
+      KeyD: { axis: 'y', layer: -1, cwDir: 1 },
+      KeyF: { axis: 'z', layer: 1, cwDir: -1 },
+      KeyB: { axis: 'z', layer: -1, cwDir: 1 }
+    };
 
     function formatTime(ms) {
       const minutes = Math.floor(ms / 60000);
@@ -383,6 +393,19 @@
       activeCubies.forEach(c => pivot.attach(c));
     }
 
+    function executeNotationMove(code, isPrime = false) {
+      if (isAnimating || scrambleQueue.length > 0) return;
+      const moveSpec = NOTATION_MAP[code];
+      if (!moveSpec) return;
+
+      isDragging = false;
+      controls.enabled = false;
+      rotationAxis = moveSpec.axis;
+      const dir = isPrime ? -moveSpec.cwDir : moveSpec.cwDir;
+      targetAngle = dir * (Math.PI / 2);
+      startLayerRotation(moveSpec.layer);
+    }
+
     function scrambleCube(moves = scrambleSteps) {
       if (isAnimating || scrambleQueue.length > 0) return;
       resetStats();
@@ -390,13 +413,13 @@
       isScrambled = true;
 
       const axes = ['x', 'y', 'z'];
-      const layers = [-1, 0, 1];
+      const layers = [-1, 1];
       const dirs = [1, -1];
 
       for (let i = 0; i < moves; i++) {
         scrambleQueue.push({
           axis: axes[Math.floor(Math.random() * 3)],
-          layer: layers[Math.floor(Math.random() * 3)],
+          layer: layers[Math.floor(Math.random() * 2)],
           angle: dirs[Math.floor(Math.random() * 2)] * (Math.PI / 2)
         });
       }
@@ -476,10 +499,15 @@
     });
 
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Space') {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (NOTATION_MAP[e.code]) {
+        e.preventDefault();
+        executeNotationMove(e.code, e.shiftKey);
+      } else if (e.code === 'Space') {
         e.preventDefault();
         scrambleCube(scrambleSteps);
-      } else if (e.code === 'KeyR') {
+      } else if (e.code === 'Escape') {
         e.preventDefault();
         resetCube();
       } else if (e.code === 'KeyZ') {
