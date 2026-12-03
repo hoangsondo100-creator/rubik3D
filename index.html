@@ -86,7 +86,7 @@
       font-size: 13px;
     }
 
-    /* Thanh tùy chỉnh nhanh góc trên (Steps, Speed) */
+    /* Thanh tùy chỉnh nhanh góc trên (Steps, Speed, Cam) */
     #top-options {
       position: fixed;
       top: 18px;
@@ -131,7 +131,7 @@
       font-weight: bold;
     }
 
-    /* Panel điều khiển bên phải */
+    /* Panel điều khiển bên phải kiểu Cubzor */
     #side-panel {
       position: fixed;
       top: 18px;
@@ -379,7 +379,7 @@
       isResettingCamera = false;
     });
 
-    // 2. TEXTURE STICKER BO GÓC + NHÃN TÂM MẶT
+    // 2. TEXTURE STICKER BO GÓC + NHÃN TÂM MẶT (R, L, U, D, F, B)
     function createStickerTexture(fillHex, centerLabel = '') {
       const size = 256;
       const canvas = document.createElement('canvas');
@@ -409,13 +409,9 @@
       ctx.stroke();
 
       if (centerLabel) {
-        ctx.fillStyle = 'rgba(15, 18, 24, 0.65)';
-        ctx.beginPath();
-        ctx.arc(size / 2, size / 2, 42, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-        ctx.font = 'bold 54px monospace';
+        const isLight = fillHex.toLowerCase() === '#f8fafc' || fillHex.toLowerCase() === '#ffd60a';
+        ctx.fillStyle = isLight ? 'rgba(17, 24, 39, 0.78)' : 'rgba(255, 255, 255, 0.85)';
+        ctx.font = 'bold 68px monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(centerLabel, size / 2, size / 2 + 2);
@@ -442,6 +438,10 @@
     }));
     const innerMaterial = new THREE.MeshLambertMaterial({ color: 0x14161b });
     const geometry = new THREE.BoxGeometry(0.96, 0.96, 0.96);
+
+    // Viền vàng mỏng báo hiệu tầng đang xoay (chỉ dùng cho các ô đang xoay)
+    const highlightEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.985, 0.985, 0.985));
+    const highlightLineMat = new THREE.LineBasicMaterial({ color: 0xfacc15 });
 
     for (let x = -1; x <= 1; x++) {
       for (let y = -1; y <= 1; y++) {
@@ -471,10 +471,21 @@
             z === -1 ? 5 : null
           ];
 
+          const highlightWire = new THREE.LineSegments(highlightEdges, highlightLineMat);
+          highlightWire.visible = false;
+          mesh.add(highlightWire);
+          mesh.userData.highlightWire = highlightWire;
+
           rubikGroup.add(mesh);
           cubies.push(mesh);
         }
       }
+    }
+
+    function setLayerHighlight(list, enabled) {
+      list.forEach(c => {
+        if (c.userData.highlightWire) c.userData.highlightWire.visible = enabled;
+      });
     }
 
     // 3. BIẾN TƯƠNG TÁC, THUẬT TOÁN, ĐỒNG HỒ & KỶ LỤC
@@ -482,7 +493,6 @@
     const mouse = new THREE.Vector2();
     let isDragging = false;
     let isAnimating = false;
-    let isLayerMode = false;
     let startMouse = new THREE.Vector2();
     let intersectPoint = null;
     let intersectNormal = null;
@@ -495,6 +505,7 @@
     let targetAngle = 0;
     let currentAngle = 0;
 
+    // Hàng đợi bước xoay dùng chung cho Xáo trộn & Thuật toán
     let moveQueue = [];
     let isQueueRunning = false;
     let isScrambling = false;
@@ -521,6 +532,7 @@
     const logCountEl = document.getElementById('log-count');
     const algInputEl = document.getElementById('alg-input');
 
+    // Quy đổi ký hiệu chuẩn sang trục/tầng/góc
     const FACE_SPEC = {
       R: { axis: 'x', layer: 1, cw: -1 },
       L: { axis: 'x', layer: -1, cw: 1 },
@@ -529,16 +541,6 @@
       F: { axis: 'z', layer: 1, cw: -1 },
       B: { axis: 'z', layer: -1, cw: 1 }
     };
-
-    function setCameraLocked(locked) {
-      controls.enabled = !locked;
-      if (locked) {
-        const prevDamping = controls.enableDamping;
-        controls.enableDamping = false;
-        controls.update();
-        controls.enableDamping = prevDamping;
-      }
-    }
 
     function formatTime(ms) {
       const minutes = Math.floor(ms / 60000);
@@ -672,50 +674,38 @@
       mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
     }
 
-    // 4. ĐIỀU KHIỂN CHUỘT & PHÍM TIỆN ÍCH (CHẶN CAPTURE TRƯỚC ORBITCONTROLS)
-    renderer.domElement.addEventListener('pointerdown', (e) => {
-      if (isAnimating || isQueueRunning || moveQueue.length > 0) {
-        e.stopImmediatePropagation();
-        setCameraLocked(true);
-        return;
-      }
-
+    // 4. ĐIỀU KHIỂN CHUỘT & PHÍM TIỆN ÍCH
+    window.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('#side-panel') || e.target.closest('#top-options')) return;
+      if (isAnimating || isQueueRunning || moveQueue.length > 0) return;
       getMouseNDC(e);
       raycaster.setFromCamera(mouse, camera);
       const intersects = raycaster.intersectObjects(cubies);
 
       if (intersects.length > 0) {
-        // Bấm trúng khối: chặn OrbitControls bắt sự kiện ngay lập tức
-        e.stopImmediatePropagation();
         isResettingCamera = false;
-        isLayerMode = true;
+        controls.enabled = false;
         isDragging = true;
-        setCameraLocked(true);
-
         startMouse.set(e.clientX, e.clientY);
         selectedCubie = intersects[0].object;
         intersectPoint = intersects[0].point.clone();
         intersectNormal = intersects[0].face.normal.clone()
           .transformDirection(selectedCubie.matrixWorld).round();
-      } else {
-        // Bấm nền trống: cho phép xoay camera bình thường
-        isLayerMode = false;
-        isDragging = false;
-        setCameraLocked(false);
       }
-    }, { capture: true });
+    });
 
     window.addEventListener('pointermove', (e) => {
       if (!isDragging || isAnimating || isQueueRunning) return;
 
       const deltaX = e.clientX - startMouse.x;
       const deltaY = e.clientY - startMouse.y;
-      if (Math.hypot(deltaX, deltaY) < 12) return;
+      if (Math.hypot(deltaX, deltaY) < 15) return;
 
       isDragging = false;
 
       const validAxes = ['x', 'y', 'z'].filter(ax => Math.abs(intersectNormal[ax]) < 0.5);
       if (validAxes.length < 2 || !selectedCubie) {
+        controls.enabled = true;
         return;
       }
 
@@ -762,6 +752,7 @@
       }
 
       if (!bestAxis || bestSign === 0) {
+        controls.enabled = true;
         return;
       }
 
@@ -771,26 +762,20 @@
       startLayerRotation(selectedCubie.position[rotationAxis]);
     });
 
-    function releasePointerCubie() {
+    window.addEventListener('pointerup', () => {
       isDragging = false;
-      isLayerMode = false;
-      if (!isAnimating && !isQueueRunning && moveQueue.length === 0) {
-        setCameraLocked(false);
-      }
-    }
-
-    window.addEventListener('pointerup', releasePointerCubie);
-    window.addEventListener('pointercancel', releasePointerCubie);
+      if (!isAnimating && !isQueueRunning && moveQueue.length === 0) controls.enabled = true;
+    });
 
     function startLayerRotation(layerCoord, label = '') {
       isAnimating = true;
       currentAngle = 0;
       pivot.rotation.set(0, 0, 0);
       pivot.updateMatrixWorld();
-      setCameraLocked(true);
 
       const roundedCoord = Math.round(layerCoord);
       activeCubies = cubies.filter(c => Math.round(c.position[rotationAxis]) === roundedCoord);
+      setLayerHighlight(activeCubies, true);
       activeCubies.forEach(c => pivot.attach(c));
       pivot.userData.currentLabel = label;
     }
@@ -804,7 +789,7 @@
           gameState = 'READY';
           statusEl.textContent = 'SẴN SÀNG';
         }
-        if (!isLayerMode) setCameraLocked(false);
+        controls.enabled = true;
         return;
       }
       const nextMove = moveQueue.shift();
@@ -836,7 +821,7 @@
         });
       }
 
-      setCameraLocked(true);
+      controls.enabled = false;
       runNextQueuedMove();
     }
 
@@ -886,7 +871,7 @@
       isScrambling = false;
       isQueueRunning = true;
       moveQueue = steps;
-      setCameraLocked(true);
+      controls.enabled = false;
       runNextQueuedMove();
     }
 
@@ -894,6 +879,7 @@
       if (isAnimating || isQueueRunning || moveQueue.length > 0 || moveHistory.length === 0) return;
       const lastMove = moveHistory.pop();
       isUndoing = true;
+      controls.enabled = false;
       rotationAxis = lastMove.axis;
       targetAngle = -lastMove.angle;
       startLayerRotation(lastMove.layer, '');
@@ -906,14 +892,13 @@
       moveHistory = [];
       isUndoing = false;
       isAnimating = false;
-      isLayerMode = false;
-      isDragging = false;
       currentAngle = 0;
       targetAngle = 0;
       pivot.rotation.set(0, 0, 0);
       pivot.updateMatrixWorld();
 
       cubies.forEach(c => {
+        setLayerHighlight([c], false);
         rubikGroup.add(c);
         c.position.copy(c.userData.initPos);
         c.quaternion.copy(c.userData.initQuat);
@@ -921,7 +906,7 @@
       });
 
       resetStats();
-      setCameraLocked(false);
+      controls.enabled = true;
     }
 
     document.querySelectorAll('#scramble-steps-group .seg-btn').forEach(btn => {
@@ -1017,6 +1002,7 @@
           pivot.rotation[completedAxis] = completedAngle;
           pivot.updateMatrixWorld();
 
+          setLayerHighlight(activeCubies, false);
           activeCubies.forEach(c => {
             rubikGroup.attach(c);
             c.position.set(
@@ -1073,7 +1059,7 @@
                 statusEl.textContent = isNewBest ? 'HOÀN THÀNH! (KỶ LỤC MỚI)' : 'HOÀN THÀNH!';
               }
             }
-            if (!isLayerMode) setCameraLocked(false);
+            controls.enabled = true;
           }
         } else {
           currentAngle += step;
@@ -1081,9 +1067,7 @@
         }
       }
 
-      if (controls.enabled) {
-        controls.update();
-      }
+      controls.update();
       renderer.render(scene, camera);
     }
 
