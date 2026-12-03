@@ -7,7 +7,7 @@
     body {
       margin: 0;
       overflow: hidden;
-      background-color: #181a1f;
+      background: radial-gradient(circle at 50% 45%, #232730 0%, #121418 100%);
       font-family: monospace;
     }
     canvas {
@@ -17,11 +17,12 @@
       position: fixed;
       top: 18px;
       left: 22px;
-      color: rgba(255, 255, 255, 0.85);
+      color: rgba(255, 255, 255, 0.88);
       font-size: 16px;
       line-height: 1.6;
       pointer-events: none;
       user-select: none;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
     }
     #status {
       color: #4ade80;
@@ -41,13 +42,14 @@
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      background: rgba(255, 255, 255, 0.05);
+      background: rgba(255, 255, 255, 0.06);
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 6px;
       padding: 3px 6px;
-      color: rgba(255, 255, 255, 0.72);
+      color: rgba(255, 255, 255, 0.75);
       font-size: 12px;
       user-select: none;
+      backdrop-filter: blur(6px);
     }
     .ctrl-label {
       margin-right: 2px;
@@ -55,7 +57,7 @@
     }
     .ctrl-btn {
       background: rgba(255, 255, 255, 0.08);
-      color: rgba(255, 255, 255, 0.9);
+      color: rgba(255, 255, 255, 0.92);
       border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 6px;
       padding: 6px 12px;
@@ -63,6 +65,7 @@
       font-size: 13px;
       cursor: pointer;
       user-select: none;
+      backdrop-filter: blur(6px);
     }
     .seg-btn {
       background: transparent;
@@ -91,7 +94,7 @@
       position: fixed;
       bottom: 14px;
       left: 22px;
-      color: rgba(255, 255, 255, 0.45);
+      color: rgba(255, 255, 255, 0.48);
       font-size: 12px;
       pointer-events: none;
       user-select: none;
@@ -131,54 +134,140 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 
   <script>
-    // 1. KHỞI TẠO KHÔNG GIAN 3D
+    // 1. KHỞI TẠO KHÔNG GIAN 3D & HỆ THỐNG ÁNH SÁNG
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.position.set(5.5, 4.5, 6.5);
+    camera.position.set(5.6, 4.6, 6.6);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
     document.body.appendChild(renderer.domElement);
+
+    // Ánh sáng môi trường + 3 nguồn sáng tạo độ bóng nhựa và khối nổi 3D
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x222630, 0.45);
+    hemiLight.position.set(0, 10, 0);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+    keyLight.position.set(7, 11, 9);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xa5c8ff, 0.5);
+    rimLight.position.set(-8, -6, -7);
+    scene.add(rimLight);
 
     const controls = new THREE.OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.enablePan = false;
 
-    // 2. TẠO 27 VIÊN RUBIK
+    // 2. HÀM TẠO KHỐI BO GÓC NHẸ & MIẾNG DÁN MÀU CÓ ĐỘ BÓNG NHỰA
+    function createRoundedBoxGeometry(size, radius, smoothness) {
+      const shape = new THREE.Shape();
+      const eps = 0.00001;
+      const r = radius - eps;
+      const half = size / 2 - radius;
+
+      shape.absarc(half, half, r, 0, Math.PI / 2, false);
+      shape.absarc(-half, half, r, Math.PI / 2, Math.PI, false);
+      shape.absarc(-half, -half, r, Math.PI, Math.PI * 1.5, false);
+      shape.absarc(half, -half, r, Math.PI * 1.5, Math.PI * 2, false);
+
+      const geom = new THREE.ExtrudeGeometry(shape, {
+        depth: size - radius * 2,
+        bevelEnabled: true,
+        bevelSegments: smoothness,
+        steps: 1,
+        bevelSize: r,
+        bevelThickness: radius,
+        curveSegments: smoothness
+      });
+      geom.center();
+      return geom;
+    }
+
+    function createStickerGeometry(size, radius) {
+      const shape = new THREE.Shape();
+      const half = size / 2 - radius;
+      shape.absarc(half, half, radius, 0, Math.PI / 2, false);
+      shape.absarc(-half, half, radius, Math.PI / 2, Math.PI, false);
+      shape.absarc(-half, -half, radius, Math.PI, Math.PI * 1.5, false);
+      shape.absarc(half, -half, radius, Math.PI * 1.5, Math.PI * 2, false);
+
+      const geom = new THREE.ExtrudeGeometry(shape, {
+        depth: 0.014,
+        bevelEnabled: true,
+        bevelSegments: 2,
+        steps: 1,
+        bevelSize: 0.008,
+        bevelThickness: 0.006,
+        curveSegments: 4
+      });
+      geom.center();
+      return geom;
+    }
+
     const cubies = [];
     const rubikGroup = new THREE.Group();
     scene.add(rubikGroup);
 
     // +X (Đỏ), -X (Cam), +Y (Trắng), -Y (Vàng), +Z (Xanh lá), -Z (Xanh dương)
-    const colors = [0xb71234, 0xff5800, 0xffffff, 0xffd500, 0x009b48, 0x0046ad];
-    const innerColor = 0x111111;
-    const geometry = new THREE.BoxGeometry(0.94, 0.94, 0.94);
-    const edges = new THREE.EdgesGeometry(geometry);
-    const lineMat = new THREE.LineBasicMaterial({ color: 0x050505 });
+    const palette = [0xc91a38, 0xff5e0e, 0xf5f7fa, 0xffd500, 0x00a84f, 0x0052cc];
+    const bodyGeometry = createRoundedBoxGeometry(0.955, 0.065, 3);
+    const bodyMaterial = new THREE.MeshStandardMaterial({
+      color: 0x15171c,
+      roughness: 0.42,
+      metalness: 0.08
+    });
+
+    const stickerGeometry = createStickerGeometry(0.81, 0.055);
+    const stickerMaterials = palette.map(hex => new THREE.MeshStandardMaterial({
+      color: hex,
+      roughness: 0.22,
+      metalness: 0.04
+    }));
+
+    const faceConfigs = [
+      { idx: 0, pos: [0.478, 0, 0], rot: [0, Math.PI / 2, 0] },
+      { idx: 1, pos: [-0.478, 0, 0], rot: [0, -Math.PI / 2, 0] },
+      { idx: 2, pos: [0, 0.478, 0], rot: [-Math.PI / 2, 0, 0] },
+      { idx: 3, pos: [0, -0.478, 0], rot: [Math.PI / 2, 0, 0] },
+      { idx: 4, pos: [0, 0, 0.478], rot: [0, 0, 0] },
+      { idx: 5, pos: [0, 0, -0.478], rot: [0, Math.PI, 0] }
+    ];
 
     for (let x = -1; x <= 1; x++) {
       for (let y = -1; y <= 1; y++) {
         for (let z = -1; z <= 1; z++) {
-          const materials = [
-            new THREE.MeshBasicMaterial({ color: x === 1 ? colors[0] : innerColor }),
-            new THREE.MeshBasicMaterial({ color: x === -1 ? colors[1] : innerColor }),
-            new THREE.MeshBasicMaterial({ color: y === 1 ? colors[2] : innerColor }),
-            new THREE.MeshBasicMaterial({ color: y === -1 ? colors[3] : innerColor }),
-            new THREE.MeshBasicMaterial({ color: z === 1 ? colors[4] : innerColor }),
-            new THREE.MeshBasicMaterial({ color: z === -1 ? colors[5] : innerColor })
+          const cubieMesh = new THREE.Mesh(bodyGeometry, bodyMaterial);
+          cubieMesh.position.set(x, y, z);
+          cubieMesh.userData.initPos = new THREE.Vector3(x, y, z);
+          cubieMesh.userData.initQuat = cubieMesh.quaternion.clone();
+          cubieMesh.userData.faceColors = [
+            x === 1 ? palette[0] : null,
+            x === -1 ? palette[1] : null,
+            y === 1 ? palette[2] : null,
+            y === -1 ? palette[3] : null,
+            z === 1 ? palette[4] : null,
+            z === -1 ? palette[5] : null
           ];
 
-          const mesh = new THREE.Mesh(geometry, materials);
-          mesh.position.set(x, y, z);
-          mesh.userData.initPos = new THREE.Vector3(x, y, z);
-          mesh.userData.initQuat = mesh.quaternion.clone();
+          faceConfigs.forEach(cfg => {
+            if (cubieMesh.userData.faceColors[cfg.idx] !== null) {
+              const sticker = new THREE.Mesh(stickerGeometry, stickerMaterials[cfg.idx]);
+              sticker.position.set(...cfg.pos);
+              sticker.rotation.set(...cfg.rot);
+              cubieMesh.add(sticker);
+            }
+          });
 
-          const line = new THREE.LineSegments(edges, lineMat);
-          mesh.add(line);
-
-          rubikGroup.add(mesh);
-          cubies.push(mesh);
+          rubikGroup.add(cubieMesh);
+          cubies.push(cubieMesh);
         }
       }
     }
@@ -207,7 +296,6 @@
     let scrambleSteps = 20;
     let rotateSpeed = 0.25;
 
-    // Trạng thái ván chơi: 'IDLE' (chưa xáo), 'READY' (xáo xong, chờ xoay), 'SOLVING' (đang giải)
     let gameState = 'IDLE';
     let moveCount = 0;
     let startTime = 0;
@@ -275,7 +363,7 @@
             for (let i = 0; i < 6; i++) {
               const worldDir = localDirs[i].clone().applyQuaternion(c.quaternion).round();
               if (worldDir.equals(n)) {
-                const hex = c.material[i].color.getHex();
+                const hex = c.userData.faceColors[i];
                 if (faceColor === null) faceColor = hex;
                 else if (faceColor !== hex) return false;
               }
@@ -297,15 +385,33 @@
       if (isAnimating || isScrambling || scrambleQueue.length > 0) return;
       getMouseNDC(e);
       raycaster.setFromCamera(mouse, camera);
-      const intersects = raycaster.intersectObjects(cubies);
+      const intersects = raycaster.intersectObjects(cubies, true);
 
       if (intersects.length > 0) {
         controls.enabled = false;
         isDragging = true;
         startMouse.set(e.clientX, e.clientY);
-        selectedCubie = intersects[0].object;
+
+        let hitObj = intersects[0].object;
+        while (hitObj.parent && hitObj.parent !== rubikGroup) {
+          hitObj = hitObj.parent;
+        }
+        selectedCubie = hitObj;
         intersectPoint = intersects[0].point.clone();
-        intersectNormal = intersects[0].face.normal.clone().transformDirection(selectedCubie.matrixWorld).round();
+
+        const worldNormal = intersects[0].face.normal.clone()
+          .transformDirection(intersects[0].object.matrixWorld);
+        const absX = Math.abs(worldNormal.x);
+        const absY = Math.abs(worldNormal.y);
+        const absZ = Math.abs(worldNormal.z);
+
+        if (absX >= absY && absX >= absZ) {
+          intersectNormal = new THREE.Vector3(Math.sign(worldNormal.x), 0, 0);
+        } else if (absY >= absX && absY >= absZ) {
+          intersectNormal = new THREE.Vector3(0, Math.sign(worldNormal.y), 0);
+        } else {
+          intersectNormal = new THREE.Vector3(0, 0, Math.sign(worldNormal.z));
+        }
       }
     });
 
