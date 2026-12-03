@@ -12,7 +12,48 @@
     }
     canvas {
       display: block;
+      position: relative;
+      z-index: 2;
     }
+
+    /* Hiệu ứng bong bóng trôi nhẹ ở nền (không bắt chuột, không làm nặng WebGL) */
+    #bubbles {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .bubble {
+      position: absolute;
+      bottom: -80px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%,
+        rgba(255, 255, 255, 0.24) 0%,
+        rgba(147, 197, 253, 0.08) 55%,
+        rgba(255, 255, 255, 0.02) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.08);
+      animation: floatUp linear infinite;
+      will-change: transform;
+    }
+    @keyframes floatUp {
+      0% {
+        transform: translate3d(0, 0, 0) scale(0.95);
+        opacity: 0;
+      }
+      12% {
+        opacity: 0.75;
+      }
+      88% {
+        opacity: 0.65;
+      }
+      100% {
+        transform: translate3d(var(--drift, 24px), calc(-100vh - 140px), 0) scale(1.05);
+        opacity: 0;
+      }
+    }
+
     #hud {
       position: fixed;
       top: 18px;
@@ -22,6 +63,7 @@
       line-height: 1.6;
       pointer-events: none;
       user-select: none;
+      z-index: 10;
     }
     #best {
       color: rgba(250, 204, 21, 0.88);
@@ -99,10 +141,13 @@
       font-size: 12px;
       pointer-events: none;
       user-select: none;
+      z-index: 10;
     }
   </style>
 </head>
 <body>
+  <div id="bubbles" aria-hidden="true"></div>
+
   <div id="hud">
     <div id="timer">00:00.00</div>
     <div id="moves">Moves: 0</div>
@@ -125,21 +170,47 @@
       <button class="seg-btn" data-speed="0.58" type="button">Siêu tốc</button>
     </div>
 
+    <button id="btn-cam" class="ctrl-btn" type="button">Cam</button>
     <button id="btn-scramble" class="ctrl-btn" type="button">Scramble</button>
     <button id="btn-undo" class="ctrl-btn" type="button">Undo</button>
     <button id="btn-reset" class="ctrl-btn" type="button">Reset</button>
   </div>
 
-  <div id="hint">Kéo trên khối: xoay tầng | Kéo nền: xoay camera | Space: xáo trộn | Z: hoàn tác | Esc: đặt lại</div>
+  <div id="hint">Kéo trên khối: xoay tầng | Kéo nền: xoay camera | C: đặt lại camera | Space: xáo trộn | Z: hoàn tác | Esc: đặt lại</div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 
   <script>
+    // Sinh 12 bong bóng nhẹ nhàng ở nền
+    (function initBubbles() {
+      const container = document.getElementById('bubbles');
+      const count = 12;
+      for (let i = 0; i < count; i++) {
+        const b = document.createElement('span');
+        b.className = 'bubble';
+        const size = 14 + Math.random() * 34;
+        const left = Math.random() * 100;
+        const duration = 12 + Math.random() * 14;
+        const delay = -(Math.random() * duration);
+        const drift = (Math.random() - 0.5) * 90;
+
+        b.style.width = `${size}px`;
+        b.style.height = `${size}px`;
+        b.style.left = `${left}%`;
+        b.style.animationDuration = `${duration}s`;
+        b.style.animationDelay = `${delay}s`;
+        b.style.setProperty('--drift', `${drift.toFixed(1)}px`);
+        container.appendChild(b);
+      }
+    })();
+
     // 1. KHỞI TẠO KHÔNG GIAN 3D TỐI ƯU HIỆU NĂNG
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.position.set(5.6, 4.6, 6.6);
+    const defaultCamPos = new THREE.Vector3(5.6, 4.6, 6.6);
+    const defaultCamTarget = new THREE.Vector3(0, 0, 0);
+    camera.position.copy(defaultCamPos);
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -161,6 +232,19 @@
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.enablePan = false;
+    controls.target.copy(defaultCamTarget);
+
+    // Trạng thái lướt mượt camera về góc chuẩn
+    let isResettingCamera = false;
+
+    function resetCameraView() {
+      isResettingCamera = true;
+    }
+
+    // Hủy tự lướt camera nếu người dùng chủ động kéo/zoom giữa chừng
+    controls.addEventListener('start', () => {
+      isResettingCamera = false;
+    });
 
     // 2. TẠO TEXTURE STICKER BO GÓC SẮC NÉT
     function createStickerTexture(fillHex) {
@@ -409,6 +493,7 @@
       const intersects = raycaster.intersectObjects(cubies);
 
       if (intersects.length > 0) {
+        isResettingCamera = false;
         controls.enabled = false;
         isDragging = true;
         startMouse.set(e.clientX, e.clientY);
@@ -588,6 +673,10 @@
       });
     });
 
+    document.getElementById('btn-cam').addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      resetCameraView();
+    });
     document.getElementById('btn-scramble').addEventListener('click', (e) => {
       e.currentTarget.blur();
       scrambleCube(scrambleSteps);
@@ -604,7 +693,10 @@
     window.addEventListener('keydown', (e) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
 
-      if (e.code === 'Space') {
+      if (e.code === 'KeyC') {
+        e.preventDefault();
+        resetCameraView();
+      } else if (e.code === 'Space') {
         e.preventDefault();
         scrambleCube(scrambleSteps);
       } else if (e.code === 'Escape') {
@@ -619,6 +711,19 @@
     // 5. VÒNG LẶP HIỂN THỊ
     function animate() {
       requestAnimationFrame(animate);
+
+      if (isResettingCamera) {
+        camera.position.lerp(defaultCamPos, 0.12);
+        controls.target.lerp(defaultCamTarget, 0.12);
+        if (
+          camera.position.distanceTo(defaultCamPos) < 0.02 &&
+          controls.target.distanceTo(defaultCamTarget) < 0.02
+        ) {
+          camera.position.copy(defaultCamPos);
+          controls.target.copy(defaultCamTarget);
+          isResettingCamera = false;
+        }
+      }
 
       if (isAnimating) {
         const step = targetAngle * rotateSpeed;
