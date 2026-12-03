@@ -86,6 +86,46 @@
       font-size: 13px;
     }
 
+    /* Thanh hiển thị dãy xáo trộn kiểu csTimer */
+    #scramble-bar {
+      position: fixed;
+      top: 18px;
+      left: 210px;
+      right: 615px;
+      background: rgba(22, 25, 32, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 10px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 10;
+      min-height: 40px;
+    }
+    #scramble-text {
+      font-size: 14px;
+      font-weight: bold;
+      letter-spacing: 0.6px;
+      color: #fef08a;
+      line-height: 1.35;
+      word-break: break-word;
+    }
+    #btn-replay-scramble {
+      background: rgba(255, 255, 255, 0.08);
+      color: rgba(255, 255, 255, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-family: monospace;
+      font-size: 11px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #btn-replay-scramble:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
     /* Thanh tùy chỉnh nhanh góc trên (Steps, Speed) */
     #top-options {
       position: fixed;
@@ -179,7 +219,7 @@
     .panel-btn:hover {
       background: rgba(255, 255, 255, 0.15);
     }
-    .panel-btn:active, .primary-btn:active, .seg-btn:active {
+    .panel-btn:active, .primary-btn:active, .seg-btn:active, #btn-replay-scramble:active {
       transform: translateY(1px);
     }
     .section-box {
@@ -243,6 +283,30 @@
       line-height: 1.35;
     }
 
+    /* Bản đồ lưới 6 mặt 2D góc dưới phải (kiểu draw scramble csTimer) */
+    #net-box {
+      position: fixed;
+      bottom: 16px;
+      right: 18px;
+      background: rgba(22, 25, 32, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 10px;
+      padding: 8px 10px;
+      z-index: 10;
+      user-select: none;
+    }
+    #net-canvas {
+      display: block;
+      width: 168px;
+      height: 126px;
+    }
+    #net-caption {
+      margin-top: 4px;
+      text-align: right;
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.45);
+    }
+
     #hint {
       position: fixed;
       bottom: 14px;
@@ -254,10 +318,20 @@
       z-index: 10;
     }
 
+    @media (max-width: 1180px) {
+      #scramble-bar {
+        top: 116px;
+        left: 20px;
+        right: 326px;
+      }
+    }
     @media (max-width: 980px) {
       #top-options {
         top: auto;
-        bottom: 42px;
+        bottom: 158px;
+        right: 18px;
+      }
+      #scramble-bar {
         right: 18px;
       }
     }
@@ -271,6 +345,11 @@
     <div id="moves">Moves: 0</div>
     <div id="best">Best: --:--.-- | --m</div>
     <div id="status"></div>
+  </div>
+
+  <div id="scramble-bar">
+    <div id="scramble-text">Nhấn Xáo trộn (Space) để tạo dãy công thức</div>
+    <button id="btn-replay-scramble" type="button">Chạy lại</button>
   </div>
 
   <div id="top-options">
@@ -312,6 +391,11 @@
       <div class="alg-note">Hỗ trợ R, L, U, D, F, B (kèm ' ngược chiều, 2 xoay 180°).</div>
     </div>
   </aside>
+
+  <div id="net-box">
+    <canvas id="net-canvas" width="168" height="126"></canvas>
+    <div id="net-caption">Function: draw scramble</div>
+  </div>
 
   <div id="hint">Kéo trên khối: xoay tầng | Kéo nền: xoay camera | C: đặt lại camera | Space: xáo trộn | Z: hoàn tác | Esc: đặt lại</div>
 
@@ -379,7 +463,7 @@
       isResettingCamera = false;
     });
 
-    // 2. TEXTURE STICKER BO GÓC + NHÃN TÂM MẶT KIỂU CUBZOR
+    // 2. TEXTURE STICKER BO GÓC + NHÃN TÂM MẶT
     function createStickerTexture(fillHex, centerLabel = '') {
       const size = 256;
       const canvas = document.createElement('canvas');
@@ -477,11 +561,91 @@
       }
     }
 
-    // 3. BIẾN TƯƠNG TÁC, KHUNG LÁT CẮT VÀNG, THUẬT TOÁN, ĐỒNG HỒ & KỶ LỤC
+    // 3. BẢN ĐỒ LƯỚI 6 MẶT 2D (DRAW SCRAMBLE)
+    const netCanvas = document.getElementById('net-canvas');
+    const netCtx = netCanvas.getContext('2d');
+    const checkNormals = [
+      new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
+      new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
+      new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
+    ];
+    const localDirs = [
+      new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
+      new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
+      new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
+    ];
+    const tmpDir = new THREE.Vector3();
+    const tmpWorldQuat = new THREE.Quaternion();
+    const tmpWorldPos = new THREE.Vector3();
+
+    // Tọa độ lưới 3x3 cho từng mặt trên bản đồ chữ thập (12 cột x 9 hàng, mỗi ô 14px)
+    const NET_FACES = {
+      U: { normal: new THREE.Vector3(0, 1, 0), right: new THREE.Vector3(1, 0, 0), down: new THREE.Vector3(0, 0, 1), gx: 3, gy: 0 },
+      L: { normal: new THREE.Vector3(-1, 0, 0), right: new THREE.Vector3(0, 0, 1), down: new THREE.Vector3(0, -1, 0), gx: 0, gy: 3 },
+      F: { normal: new THREE.Vector3(0, 0, 1), right: new THREE.Vector3(1, 0, 0), down: new THREE.Vector3(0, -1, 0), gx: 3, gy: 3 },
+      R: { normal: new THREE.Vector3(1, 0, 0), right: new THREE.Vector3(0, 0, -1), down: new THREE.Vector3(0, -1, 0), gx: 6, gy: 3 },
+      B: { normal: new THREE.Vector3(0, 0, -1), right: new THREE.Vector3(-1, 0, 0), down: new THREE.Vector3(0, -1, 0), gx: 9, gy: 3 },
+      D: { normal: new THREE.Vector3(0, -1, 0), right: new THREE.Vector3(1, 0, 0), down: new THREE.Vector3(0, 0, -1), gx: 3, gy: 6 }
+    };
+
+    function getStickerColorAt(normalVec, uCoord, vCoord) {
+      for (const c of cubies) {
+        c.getWorldPosition(tmpWorldPos);
+        const rx = Math.round(tmpWorldPos.x);
+        const ry = Math.round(tmpWorldPos.y);
+        const rz = Math.round(tmpWorldPos.z);
+
+        const dotN = rx * normalVec.x + ry * normalVec.y + rz * normalVec.z;
+        if (Math.round(dotN) !== 1) continue;
+
+        const uAxis = normalVec.x !== 0 ? (normalVec.x > 0 ? -rz : rz) : (normalVec.y !== 0 ? rx : rx);
+        const vAxis = normalVec.x !== 0 ? -ry : (normalVec.y !== 0 ? (normalVec.y > 0 ? rz : -rz) : -ry);
+
+        if (Math.round(uAxis) === uCoord && Math.round(vAxis) === vCoord) {
+          c.getWorldQuaternion(tmpWorldQuat);
+          for (let i = 0; i < 6; i++) {
+            tmpDir.copy(localDirs[i]).applyQuaternion(tmpWorldQuat).round();
+            if (tmpDir.equals(normalVec)) {
+              const colorIdx = c.userData.faceColors[i];
+              return colorIdx !== null ? paletteHex[colorIdx] : '#14161b';
+            }
+          }
+        }
+      }
+      return '#14161b';
+    }
+
+    function render2DNet() {
+      netCtx.clearRect(0, 0, netCanvas.width, netCanvas.height);
+      const cell = 14;
+
+      Object.values(NET_FACES).forEach(spec => {
+        for (let row = 0; row < 3; row++) {
+          for (let col = 0; col < 3; col++) {
+            const uCoord = col - 1;
+            const vCoord = 1 - row;
+            const hex = getStickerColorAt(spec.normal, uCoord, vCoord);
+
+            const px = (spec.gx + col) * cell;
+            const py = (spec.gy + row) * cell;
+
+            netCtx.fillStyle = hex;
+            netCtx.fillRect(px + 1, py + 1, cell - 2, cell - 2);
+
+            netCtx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
+            netCtx.lineWidth = 1;
+            netCtx.strokeRect(px + 0.5, py + 0.5, cell - 1, cell - 1);
+          }
+        }
+      });
+    }
+
+    // 4. BIẾN TƯƠNG TÁC, THUẬT TOÁN, ĐỒNG HỒ & KỶ LỤC
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
     let isDragging = false;
     let isAnimating = false;
+    let isLayerMode = false;
     let startMouse = new THREE.Vector2();
     let intersectPoint = null;
     let intersectNormal = null;
@@ -489,43 +653,6 @@
 
     const pivot = new THREE.Group();
     scene.add(pivot);
-
-    // Khung viền vàng bao trùm toàn bộ lát cắt 3x3 đang xoay (gắn bên trong pivot)
-    const sliceBoxGeo = new THREE.BoxGeometry(1, 1, 1);
-    const sliceEdgesGeo = new THREE.EdgesGeometry(sliceBoxGeo);
-    const sliceEdgesMat = new THREE.LineBasicMaterial({ color: 0xfacc15 });
-    const sliceFillMat = new THREE.MeshBasicMaterial({
-      color: 0xfacc15,
-      transparent: true,
-      opacity: 0.08,
-      depthWrite: false
-    });
-    const sliceHighlightGroup = new THREE.Group();
-    sliceHighlightGroup.add(new THREE.Mesh(sliceBoxGeo, sliceFillMat));
-    sliceHighlightGroup.add(new THREE.LineSegments(sliceEdgesGeo, sliceEdgesMat));
-    sliceHighlightGroup.visible = false;
-    pivot.add(sliceHighlightGroup);
-
-    function showSliceHighlight(axis, layerCoord) {
-      const span = 3.04;
-      const thick = 1.02;
-      sliceHighlightGroup.scale.set(
-        axis === 'x' ? thick : span,
-        axis === 'y' ? thick : span,
-        axis === 'z' ? thick : span
-      );
-      sliceHighlightGroup.position.set(
-        axis === 'x' ? layerCoord : 0,
-        axis === 'y' ? layerCoord : 0,
-        axis === 'z' ? layerCoord : 0
-      );
-      sliceHighlightGroup.visible = true;
-    }
-
-    function hideSliceHighlight() {
-      sliceHighlightGroup.visible = false;
-    }
-
     let activeCubies = [];
     let rotationAxis = null;
     let targetAngle = 0;
@@ -536,6 +663,7 @@
     let isScrambling = false;
     let moveHistory = [];
     let loggedNotations = [];
+    let lastScrambleNotation = '';
     let isUndoing = false;
 
     let scrambleSteps = 20;
@@ -553,6 +681,7 @@
     const movesEl = document.getElementById('moves');
     const bestEl = document.getElementById('best');
     const statusEl = document.getElementById('status');
+    const scrambleTextEl = document.getElementById('scramble-text');
     const moveLogEl = document.getElementById('move-log');
     const logCountEl = document.getElementById('log-count');
     const algInputEl = document.getElementById('alg-input');
@@ -565,6 +694,16 @@
       F: { axis: 'z', layer: 1, cw: -1 },
       B: { axis: 'z', layer: -1, cw: 1 }
     };
+
+    function setCameraLocked(locked) {
+      controls.enabled = !locked;
+      if (locked) {
+        const prevDamping = controls.enableDamping;
+        controls.enableDamping = false;
+        controls.update();
+        controls.enableDamping = prevDamping;
+      }
+    }
 
     function formatTime(ms) {
       const minutes = Math.floor(ms / 60000);
@@ -662,18 +801,6 @@
       }
     }
 
-    const checkNormals = [
-      new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
-      new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
-      new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
-    ];
-    const localDirs = [
-      new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
-      new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
-      new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
-    ];
-    const tmpDir = new THREE.Vector3();
-
     function checkSolved() {
       for (const n of checkNormals) {
         let faceColor = null;
@@ -698,38 +825,48 @@
       mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
     }
 
-    // 4. ĐIỀU KHIỂN CHUỘT & PHÍM TIỆN ÍCH
-    window.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('#side-panel') || e.target.closest('#top-options')) return;
-      if (isAnimating || isQueueRunning || moveQueue.length > 0) return;
+    // 5. ĐIỀU KHIỂN CHUỘT & PHÍM TIỆN ÍCH (CHẶN CAPTURE TRƯỚC ORBITCONTROLS)
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (isAnimating || isQueueRunning || moveQueue.length > 0) {
+        e.stopImmediatePropagation();
+        setCameraLocked(true);
+        return;
+      }
+
       getMouseNDC(e);
       raycaster.setFromCamera(mouse, camera);
       const intersects = raycaster.intersectObjects(cubies);
 
       if (intersects.length > 0) {
+        e.stopImmediatePropagation();
         isResettingCamera = false;
-        controls.enabled = false;
+        isLayerMode = true;
         isDragging = true;
+        setCameraLocked(true);
+
         startMouse.set(e.clientX, e.clientY);
         selectedCubie = intersects[0].object;
         intersectPoint = intersects[0].point.clone();
         intersectNormal = intersects[0].face.normal.clone()
           .transformDirection(selectedCubie.matrixWorld).round();
+      } else {
+        isLayerMode = false;
+        isDragging = false;
+        setCameraLocked(false);
       }
-    });
+    }, { capture: true });
 
     window.addEventListener('pointermove', (e) => {
       if (!isDragging || isAnimating || isQueueRunning) return;
 
       const deltaX = e.clientX - startMouse.x;
       const deltaY = e.clientY - startMouse.y;
-      if (Math.hypot(deltaX, deltaY) < 15) return;
+      if (Math.hypot(deltaX, deltaY) < 12) return;
 
       isDragging = false;
 
       const validAxes = ['x', 'y', 'z'].filter(ax => Math.abs(intersectNormal[ax]) < 0.5);
       if (validAxes.length < 2 || !selectedCubie) {
-        controls.enabled = true;
         return;
       }
 
@@ -776,7 +913,6 @@
       }
 
       if (!bestAxis || bestSign === 0) {
-        controls.enabled = true;
         return;
       }
 
@@ -786,20 +922,25 @@
       startLayerRotation(selectedCubie.position[rotationAxis]);
     });
 
-    window.addEventListener('pointerup', () => {
+    function releasePointerCubie() {
       isDragging = false;
-      if (!isAnimating && !isQueueRunning && moveQueue.length === 0) controls.enabled = true;
-    });
+      isLayerMode = false;
+      if (!isAnimating && !isQueueRunning && moveQueue.length === 0) {
+        setCameraLocked(false);
+      }
+    }
+
+    window.addEventListener('pointerup', releasePointerCubie);
+    window.addEventListener('pointercancel', releasePointerCubie);
 
     function startLayerRotation(layerCoord, label = '') {
       isAnimating = true;
       currentAngle = 0;
       pivot.rotation.set(0, 0, 0);
       pivot.updateMatrixWorld();
+      setCameraLocked(true);
 
       const roundedCoord = Math.round(layerCoord);
-      showSliceHighlight(rotationAxis, roundedCoord);
-
       activeCubies = cubies.filter(c => Math.round(c.position[rotationAxis]) === roundedCoord);
       activeCubies.forEach(c => pivot.attach(c));
       pivot.userData.currentLabel = label;
@@ -814,7 +955,8 @@
           gameState = 'READY';
           statusEl.textContent = 'SẴN SÀNG';
         }
-        controls.enabled = true;
+        render2DNet();
+        if (!isLayerMode) setCameraLocked(false);
         return;
       }
       const nextMove = moveQueue.shift();
@@ -831,22 +973,50 @@
       isQueueRunning = true;
 
       const faces = ['R', 'L', 'U', 'D', 'F', 'B'];
-      const mods = ['', "'"];
+      const mods = ['', "'", '2'];
+      const tokens = [];
+      let prevAxis = null;
 
       for (let i = 0; i < moves; i++) {
-        const f = faces[Math.floor(Math.random() * faces.length)];
+        let f = faces[Math.floor(Math.random() * faces.length)];
+        while (FACE_SPEC[f].axis === prevAxis) {
+          f = faces[Math.floor(Math.random() * faces.length)];
+        }
+        prevAxis = FACE_SPEC[f].axis;
+
         const mod = mods[Math.floor(Math.random() * mods.length)];
         const spec = FACE_SPEC[f];
         const dir = mod === "'" ? -spec.cw : spec.cw;
-        moveQueue.push({
-          axis: spec.axis,
-          layer: spec.layer,
-          angle: dir * (Math.PI / 2),
-          label: `${f}${mod}`
-        });
+        const count = mod === '2' ? 2 : 1;
+        tokens.push(`${f}${mod}`);
+
+        for (let k = 0; k < count; k++) {
+          moveQueue.push({
+            axis: spec.axis,
+            layer: spec.layer,
+            angle: dir * (Math.PI / 2),
+            label: `${f}${mod}`
+          });
+        }
       }
 
-      controls.enabled = false;
+      lastScrambleNotation = tokens.join(' ');
+      scrambleTextEl.textContent = lastScrambleNotation;
+      setCameraLocked(true);
+      runNextQueuedMove();
+    }
+
+    function replayLastScramble() {
+      if (!lastScrambleNotation || isAnimating || isQueueRunning || moveQueue.length > 0) return;
+      const steps = parseAlgorithm(lastScrambleNotation);
+      if (!steps) return;
+      resetCube();
+      gameState = 'READY';
+      isScrambling = false;
+      isQueueRunning = true;
+      moveQueue = steps;
+      scrambleTextEl.textContent = lastScrambleNotation;
+      setCameraLocked(true);
       runNextQueuedMove();
     }
 
@@ -896,7 +1066,7 @@
       isScrambling = false;
       isQueueRunning = true;
       moveQueue = steps;
-      controls.enabled = false;
+      setCameraLocked(true);
       runNextQueuedMove();
     }
 
@@ -904,7 +1074,6 @@
       if (isAnimating || isQueueRunning || moveQueue.length > 0 || moveHistory.length === 0) return;
       const lastMove = moveHistory.pop();
       isUndoing = true;
-      controls.enabled = false;
       rotationAxis = lastMove.axis;
       targetAngle = -lastMove.angle;
       startLayerRotation(lastMove.layer, '');
@@ -917,9 +1086,10 @@
       moveHistory = [];
       isUndoing = false;
       isAnimating = false;
+      isLayerMode = false;
+      isDragging = false;
       currentAngle = 0;
       targetAngle = 0;
-      hideSliceHighlight();
       pivot.rotation.set(0, 0, 0);
       pivot.updateMatrixWorld();
 
@@ -931,7 +1101,8 @@
       });
 
       resetStats();
-      controls.enabled = true;
+      render2DNet();
+      setCameraLocked(false);
     }
 
     document.querySelectorAll('#scramble-steps-group .seg-btn').forEach(btn => {
@@ -955,6 +1126,10 @@
     document.getElementById('btn-scramble').addEventListener('click', (e) => {
       e.currentTarget.blur();
       scrambleCube(scrambleSteps);
+    });
+    document.getElementById('btn-replay-scramble').addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      replayLastScramble();
     });
     document.getElementById('btn-undo').addEventListener('click', (e) => {
       e.currentTarget.blur();
@@ -998,7 +1173,7 @@
       }
     });
 
-    // 5. VÒNG LẶP HIỂN THỊ
+    // 6. VÒNG LẶP HIỂN THỊ
     function animate() {
       requestAnimationFrame(animate);
 
@@ -1041,7 +1216,6 @@
             ? Math.round(activeCubies[0].position[completedAxis])
             : 0;
 
-          hideSliceHighlight();
           pivot.rotation.set(0, 0, 0);
           pivot.userData.currentLabel = '';
           pivot.updateMatrixWorld();
@@ -1049,6 +1223,8 @@
           currentAngle = 0;
           targetAngle = 0;
           isAnimating = false;
+
+          render2DNet();
 
           if (!wasScrambling && !isUndoing) {
             moveHistory.push({
@@ -1084,7 +1260,7 @@
                 statusEl.textContent = isNewBest ? 'HOÀN THÀNH! (KỶ LỤC MỚI)' : 'HOÀN THÀNH!';
               }
             }
-            controls.enabled = true;
+            if (!isLayerMode) setCameraLocked(false);
           }
         } else {
           currentAngle += step;
@@ -1092,7 +1268,9 @@
         }
       }
 
-      controls.update();
+      if (controls.enabled) {
+        controls.update();
+      }
       renderer.render(scene, camera);
     }
 
@@ -1104,6 +1282,7 @@
 
     updateBestHUD();
     updateMoveLogUI();
+    render2DNet();
     animate();
   </script>
 </body>
