@@ -207,20 +207,19 @@
     let scrambleSteps = 20;
     let rotateSpeed = 0.25;
 
-    // Trạng thái ván chơi: 'IDLE' (chưa xáo), 'READY' (xáo xong, chờ xoay), 'SOLVING' (đang giải)
     let gameState = 'IDLE';
     let moveCount = 0;
     let startTime = 0;
     let timerInterval = null;
 
-    // Bảng quy đổi ký hiệu Speedcube chuẩn (6 mặt ngoài, không có tầng giữa M)
+    // Bảng quy đổi ký hiệu phím (đồng bộ chiều xoay trực quan giữa mặt trước và mặt sau)
     const NOTATION_MAP = {
       KeyR: { axis: 'x', layer: 1, cwDir: -1 },
       KeyL: { axis: 'x', layer: -1, cwDir: 1 },
       KeyU: { axis: 'y', layer: 1, cwDir: -1 },
       KeyD: { axis: 'y', layer: -1, cwDir: 1 },
       KeyF: { axis: 'z', layer: 1, cwDir: -1 },
-      KeyB: { axis: 'z', layer: -1, cwDir: 1 }
+      KeyB: { axis: 'z', layer: -1, cwDir: -1 }
     };
 
     function formatTime(ms) {
@@ -258,7 +257,6 @@
       updateHUD();
     }
 
-    // Gọi ngay khi người chơi bắt đầu nước xoay đầu tiên
     function onUserMoveStarted() {
       if (isScrambling) return;
       if (gameState === 'READY') {
