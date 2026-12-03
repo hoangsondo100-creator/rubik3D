@@ -132,6 +132,7 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/geometries/RoundedBoxGeometry.js"></script>
 
   <script>
     // 1. KHỞI TẠO KHÔNG GIAN 3D & HỆ THỐNG ÁNH SÁNG
@@ -146,7 +147,7 @@
     renderer.toneMappingExposure = 1.15;
     document.body.appendChild(renderer.domElement);
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
     scene.add(ambientLight);
 
     const hemiLight = new THREE.HemisphereLight(0xffffff, 0x222630, 0.5);
@@ -165,31 +166,7 @@
     controls.enableDamping = true;
     controls.enablePan = false;
 
-    // 2. HÀM TẠO KHỐI BO GÓC NHẸ & MIẾNG DÁN MÀU CÓ ĐỘ BÓNG NHỰA
-    function createRoundedBoxGeometry(size, radius, smoothness) {
-      const shape = new THREE.Shape();
-      const eps = 0.00001;
-      const r = radius - eps;
-      const half = size / 2 - radius;
-
-      shape.absarc(half, half, r, 0, Math.PI / 2, false);
-      shape.absarc(-half, half, r, Math.PI / 2, Math.PI, false);
-      shape.absarc(-half, -half, r, Math.PI, Math.PI * 1.5, false);
-      shape.absarc(half, -half, r, Math.PI * 1.5, Math.PI * 2, false);
-
-      const geom = new THREE.ExtrudeGeometry(shape, {
-        depth: size - radius * 2,
-        bevelEnabled: true,
-        bevelSegments: smoothness,
-        steps: 1,
-        bevelSize: r,
-        bevelThickness: radius,
-        curveSegments: smoothness
-      });
-      geom.center();
-      return geom;
-    }
-
+    // 2. TẠO KHỐI BO GÓC ĐỀU 3 TRỤC & 6 MẶT STICKER NỔI 3D
     function createStickerGeometry(size, radius) {
       const shape = new THREE.Shape();
       const half = size / 2 - radius;
@@ -199,7 +176,7 @@
       shape.absarc(half, -half, radius, Math.PI * 1.5, Math.PI * 2, false);
 
       const geom = new THREE.ExtrudeGeometry(shape, {
-        depth: 0.016,
+        depth: 0.014,
         bevelEnabled: true,
         bevelSegments: 2,
         steps: 1,
@@ -217,14 +194,14 @@
 
     // +X (Đỏ), -X (Cam), +Y (Trắng), -Y (Vàng), +Z (Xanh lá), -Z (Xanh dương)
     const palette = [0xc91a38, 0xff5e0e, 0xf5f7fa, 0xffd500, 0x00a84f, 0x0052cc];
-    const bodyGeometry = createRoundedBoxGeometry(0.95, 0.065, 3);
+    const bodyGeometry = new THREE.RoundedBoxGeometry(0.95, 0.95, 0.95, 4, 0.07);
     const bodyMaterial = new THREE.MeshStandardMaterial({
       color: 0x15171c,
       roughness: 0.42,
       metalness: 0.08
     });
 
-    const stickerGeometry = createStickerGeometry(0.81, 0.055);
+    const stickerGeometry = createStickerGeometry(0.80, 0.055);
     const stickerMaterials = palette.map(hex => new THREE.MeshStandardMaterial({
       color: hex,
       roughness: 0.22,
@@ -232,7 +209,7 @@
       side: THREE.DoubleSide
     }));
 
-    const stickerOffset = 0.483;
+    const stickerOffset = 0.481;
     const faceConfigs = [
       { idx: 0, pos: [stickerOffset, 0, 0], rot: [0, Math.PI / 2, 0] },
       { idx: 1, pos: [-stickerOffset, 0, 0], rot: [0, -Math.PI / 2, 0] },
