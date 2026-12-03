@@ -238,7 +238,7 @@
       line-height: 1.35;
     }
 
-    /* Cụm Steps & Speed đặt dưới bên phải (theo mũi tên) */
+    /* Cụm Steps & Speed đặt dưới bên phải */
     #bottom-right-stack {
       position: fixed;
       bottom: 16px;
@@ -615,34 +615,68 @@
     const tmpDir = new THREE.Vector3();
     const tmpWorldQuat = new THREE.Quaternion();
     const tmpWorldPos = new THREE.Vector3();
+    const tmpTargetPos = new THREE.Vector3();
 
     const NET_FACES = {
-      U: { normal: new THREE.Vector3(0, 1, 0), gx: 3, gy: 0 },
-      L: { normal: new THREE.Vector3(-1, 0, 0), gx: 0, gy: 3 },
-      F: { normal: new THREE.Vector3(0, 0, 1), gx: 3, gy: 3 },
-      R: { normal: new THREE.Vector3(1, 0, 0), gx: 6, gy: 3 },
-      B: { normal: new THREE.Vector3(0, 0, -1), gx: 9, gy: 3 },
-      D: { normal: new THREE.Vector3(0, -1, 0), gx: 3, gy: 6 }
+      U: {
+        normal: new THREE.Vector3(0, 1, 0),
+        rightVec: new THREE.Vector3(1, 0, 0),
+        downVec: new THREE.Vector3(0, 0, 1),
+        gx: 3, gy: 0
+      },
+      L: {
+        normal: new THREE.Vector3(-1, 0, 0),
+        rightVec: new THREE.Vector3(0, 0, 1),
+        downVec: new THREE.Vector3(0, -1, 0),
+        gx: 0, gy: 3
+      },
+      F: {
+        normal: new THREE.Vector3(0, 0, 1),
+        rightVec: new THREE.Vector3(1, 0, 0),
+        downVec: new THREE.Vector3(0, -1, 0),
+        gx: 3, gy: 3
+      },
+      R: {
+        normal: new THREE.Vector3(1, 0, 0),
+        rightVec: new THREE.Vector3(0, 0, -1),
+        downVec: new THREE.Vector3(0, -1, 0),
+        gx: 6, gy: 3
+      },
+      B: {
+        normal: new THREE.Vector3(0, 0, -1),
+        rightVec: new THREE.Vector3(-1, 0, 0),
+        downVec: new THREE.Vector3(0, -1, 0),
+        gx: 9, gy: 3
+      },
+      D: {
+        normal: new THREE.Vector3(0, -1, 0),
+        rightVec: new THREE.Vector3(1, 0, 0),
+        downVec: new THREE.Vector3(0, 0, -1),
+        gx: 3, gy: 6
+      }
     };
 
-    function getStickerColorAt(normalVec, uCoord, vCoord) {
+    function getStickerColorAt(faceSpec, col, row) {
+      tmpTargetPos
+        .copy(faceSpec.normal)
+        .addScaledVector(faceSpec.rightVec, col - 1)
+        .addScaledVector(faceSpec.downVec, row - 1);
+
+      const tx = Math.round(tmpTargetPos.x);
+      const ty = Math.round(tmpTargetPos.y);
+      const tz = Math.round(tmpTargetPos.z);
+
       for (const c of cubies) {
         c.getWorldPosition(tmpWorldPos);
-        const rx = Math.round(tmpWorldPos.x);
-        const ry = Math.round(tmpWorldPos.y);
-        const rz = Math.round(tmpWorldPos.z);
-
-        const dotN = rx * normalVec.x + ry * normalVec.y + rz * normalVec.z;
-        if (Math.round(dotN) !== 1) continue;
-
-        const uAxis = normalVec.x !== 0 ? (normalVec.x > 0 ? -rz : rz) : (normalVec.y !== 0 ? rx : rx);
-        const vAxis = normalVec.x !== 0 ? -ry : (normalVec.y !== 0 ? (normalVec.y > 0 ? rz : -rz) : -ry);
-
-        if (Math.round(uAxis) === uCoord && Math.round(vAxis) === vCoord) {
+        if (
+          Math.round(tmpWorldPos.x) === tx &&
+          Math.round(tmpWorldPos.y) === ty &&
+          Math.round(tmpWorldPos.z) === tz
+        ) {
           c.getWorldQuaternion(tmpWorldQuat);
           for (let i = 0; i < 6; i++) {
             tmpDir.copy(localDirs[i]).applyQuaternion(tmpWorldQuat).round();
-            if (tmpDir.equals(normalVec)) {
+            if (tmpDir.equals(faceSpec.normal)) {
               const colorIdx = c.userData.faceColors[i];
               return colorIdx !== null ? paletteHex[colorIdx] : '#14161b';
             }
@@ -660,9 +694,7 @@
       Object.values(NET_FACES).forEach(spec => {
         for (let row = 0; row < 3; row++) {
           for (let col = 0; col < 3; col++) {
-            const uCoord = col - 1;
-            const vCoord = 1 - row;
-            const hex = getStickerColorAt(spec.normal, uCoord, vCoord);
+            const hex = getStickerColorAt(spec, col, row);
 
             const px = (spec.gx + col) * cell;
             const py = (spec.gy + row) * cell;
