@@ -548,8 +548,8 @@
     const rubikGroup = new THREE.Group();
     scene.add(rubikGroup);
 
-    // +X (R - Đỏ), -X (L - Cam), +Y (U - Vàng), -Y (D - Trắng), +Z (F - Xanh lá), -Z (B - Xanh dương)
-    const paletteHex = ['#d61c3a', '#ff6210', '#ffd60a', '#f8fafc', '#00ad50', '#0055d4'];
+    // +X (R - Xanh lá), -X (L - Xanh dương), +Y (U - Vàng), -Y (D - Trắng), +Z (F - Đỏ), -Z (B - Cam)
+    const paletteHex = ['#00ad50', '#0055d4', '#ffd60a', '#f8fafc', '#d61c3a', '#ff6210'];
     const faceLabels = ['R', 'L', 'U', 'D', 'F', 'B'];
 
     const normalFaceMaterials = paletteHex.map(hex => new THREE.MeshLambertMaterial({
