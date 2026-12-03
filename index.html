@@ -4,11 +4,15 @@
   <meta charset="UTF-8">
   <title>Rubik 3D - Hoàng Sơn</title>
   <style>
+    * {
+      box-sizing: border-box;
+    }
     body {
       margin: 0;
       overflow: hidden;
-      background: radial-gradient(circle at 50% 45%, #232730 0%, #121418 100%);
+      background: radial-gradient(circle at 42% 48%, #242832 0%, #121419 100%);
       font-family: monospace;
+      color: rgba(255, 255, 255, 0.9);
     }
     canvas {
       display: block;
@@ -16,7 +20,7 @@
       z-index: 2;
     }
 
-    /* Hiệu ứng bong bóng trôi nhẹ ở nền (không bắt chuột, không làm nặng WebGL) */
+    /* Bong bóng nhẹ ở nền */
     #bubbles {
       position: fixed;
       inset: 0;
@@ -29,11 +33,10 @@
       bottom: -80px;
       border-radius: 50%;
       background: radial-gradient(circle at 30% 30%,
-        rgba(255, 255, 255, 0.24) 0%,
-        rgba(147, 197, 253, 0.08) 55%,
+        rgba(255, 255, 255, 0.22) 0%,
+        rgba(147, 197, 253, 0.07) 55%,
         rgba(255, 255, 255, 0.02) 100%);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.11);
       animation: floatUp linear infinite;
       will-change: transform;
     }
@@ -42,106 +45,221 @@
         transform: translate3d(0, 0, 0) scale(0.95);
         opacity: 0;
       }
-      12% {
-        opacity: 0.75;
-      }
-      88% {
-        opacity: 0.65;
-      }
+      12% { opacity: 0.7; }
+      88% { opacity: 0.6; }
       100% {
-        transform: translate3d(var(--drift, 24px), calc(-100vh - 140px), 0) scale(1.05);
+        transform: translate3d(var(--drift, 20px), calc(-100vh - 140px), 0) scale(1.04);
         opacity: 0;
       }
     }
 
+    /* Pill thống kê góc trên trái */
     #hud {
       position: fixed;
       top: 18px;
-      left: 22px;
-      color: rgba(255, 255, 255, 0.88);
-      font-size: 16px;
-      line-height: 1.6;
+      left: 20px;
+      background: rgba(22, 25, 32, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 14px;
+      line-height: 1.55;
       pointer-events: none;
       user-select: none;
       z-index: 10;
     }
+    #timer {
+      font-size: 18px;
+      font-weight: bold;
+      color: #f8fafc;
+    }
+    #moves {
+      color: rgba(255, 255, 255, 0.82);
+    }
     #best {
-      color: rgba(250, 204, 21, 0.88);
-      font-size: 13px;
+      color: #facc15;
+      font-size: 12px;
     }
     #status {
       color: #4ade80;
       font-weight: bold;
+      font-size: 13px;
     }
-    #controls-bar {
+
+    /* Thanh tùy chỉnh nhanh góc trên (Steps, Speed, Cam) */
+    #top-options {
       position: fixed;
       top: 18px;
-      right: 22px;
+      right: 326px;
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
+      gap: 6px;
       z-index: 10;
     }
     .ctrl-group {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      background: rgba(24, 27, 34, 0.88);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 6px;
-      padding: 3px 6px;
-      color: rgba(255, 255, 255, 0.78);
+      gap: 3px;
+      background: rgba(22, 25, 32, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 8px;
+      padding: 4px 6px;
       font-size: 12px;
       user-select: none;
     }
     .ctrl-label {
+      opacity: 0.78;
       margin-right: 2px;
-      opacity: 0.8;
-    }
-    .ctrl-btn {
-      background: rgba(30, 34, 42, 0.9);
-      color: rgba(255, 255, 255, 0.92);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      border-radius: 6px;
-      padding: 6px 12px;
-      font-family: monospace;
-      font-size: 13px;
-      cursor: pointer;
-      user-select: none;
     }
     .seg-btn {
       background: transparent;
-      color: rgba(255, 255, 255, 0.75);
+      color: rgba(255, 255, 255, 0.72);
       border: 1px solid transparent;
-      border-radius: 4px;
+      border-radius: 5px;
       padding: 3px 7px;
       font-family: monospace;
       font-size: 12px;
       cursor: pointer;
-      user-select: none;
     }
-    .ctrl-btn:hover, .seg-btn:hover {
-      background: rgba(255, 255, 255, 0.16);
+    .seg-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
     }
     .seg-btn.active {
-      background: rgba(74, 222, 128, 0.22);
+      background: rgba(74, 222, 128, 0.2);
       color: #4ade80;
-      border-color: rgba(74, 222, 128, 0.45);
+      border-color: rgba(74, 222, 128, 0.42);
       font-weight: bold;
     }
-    .ctrl-btn:active, .seg-btn:active {
+
+    /* Panel điều khiển bên phải kiểu Cubzor */
+    #side-panel {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      width: 296px;
+      background: rgba(22, 25, 32, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 10;
+    }
+    .primary-btn {
+      width: 100%;
+      background: #f1f5f9;
+      color: #111318;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-family: monospace;
+      font-size: 13px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .primary-btn:hover {
+      background: #ffffff;
+    }
+    .action-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .panel-btn {
+      background: rgba(255, 255, 255, 0.06);
+      color: rgba(255, 255, 255, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 7px;
+      padding: 7px 6px;
+      font-family: monospace;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .panel-btn:hover {
+      background: rgba(255, 255, 255, 0.15);
+    }
+    .panel-btn:active, .primary-btn:active, .seg-btn:active {
       transform: translateY(1px);
     }
+    .section-box {
+      border-top: 1px solid rgba(255, 255, 255, 0.09);
+      padding-top: 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .section-title {
+      font-size: 12px;
+      font-weight: bold;
+      color: rgba(255, 255, 255, 0.85);
+    }
+    #move-log {
+      min-height: 36px;
+      max-height: 64px;
+      overflow-y: auto;
+      font-size: 12px;
+      line-height: 1.45;
+      color: rgba(255, 255, 255, 0.62);
+      word-break: break-word;
+    }
+    .alg-row {
+      display: flex;
+      gap: 6px;
+    }
+    #alg-input {
+      flex: 1;
+      min-width: 0;
+      background: rgba(12, 14, 19, 0.85);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 7px;
+      padding: 7px 9px;
+      font-family: monospace;
+      font-size: 12px;
+      outline: none;
+    }
+    #alg-input:focus {
+      border-color: #facc15;
+    }
+    #btn-apply-alg {
+      background: rgba(250, 204, 21, 0.16);
+      color: #facc15;
+      border: 1px solid rgba(250, 204, 21, 0.4);
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-family: monospace;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #btn-apply-alg:hover {
+      background: rgba(250, 204, 21, 0.26);
+    }
+    .alg-note {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.45);
+      line-height: 1.35;
+    }
+
     #hint {
       position: fixed;
       bottom: 14px;
-      left: 22px;
+      left: 20px;
       color: rgba(255, 255, 255, 0.48);
       font-size: 12px;
       pointer-events: none;
       user-select: none;
       z-index: 10;
+    }
+
+    @media (max-width: 980px) {
+      #top-options {
+        top: auto;
+        bottom: 42px;
+        right: 18px;
+      }
     }
   </style>
 </head>
@@ -155,7 +273,7 @@
     <div id="status"></div>
   </div>
 
-  <div id="controls-bar">
+  <div id="top-options">
     <div class="ctrl-group" id="scramble-steps-group">
       <span class="ctrl-label">Steps:</span>
       <button class="seg-btn" data-steps="10" type="button">10</button>
@@ -169,12 +287,31 @@
       <button class="seg-btn active" data-speed="0.28" type="button">Vừa</button>
       <button class="seg-btn" data-speed="0.58" type="button">Siêu tốc</button>
     </div>
-
-    <button id="btn-cam" class="ctrl-btn" type="button">Cam</button>
-    <button id="btn-scramble" class="ctrl-btn" type="button">Scramble</button>
-    <button id="btn-undo" class="ctrl-btn" type="button">Undo</button>
-    <button id="btn-reset" class="ctrl-btn" type="button">Reset</button>
   </div>
+
+  <aside id="side-panel">
+    <button id="btn-scramble" class="primary-btn" type="button">Xáo trộn</button>
+
+    <div class="action-grid">
+      <button id="btn-undo" class="panel-btn" type="button">Hoàn tác</button>
+      <button id="btn-reset" class="panel-btn" type="button">Đặt lại</button>
+      <button id="btn-cam" class="panel-btn" type="button">Cam (C)</button>
+    </div>
+
+    <div class="section-box">
+      <div class="section-title">Nước xoay · <span id="log-count">0</span></div>
+      <div id="move-log">Chưa có nước xoay nào.</div>
+    </div>
+
+    <div class="section-box">
+      <div class="section-title">Thuật toán</div>
+      <div class="alg-row">
+        <input id="alg-input" type="text" placeholder="VD: R U R' U'" autocomplete="off" spellcheck="false">
+        <button id="btn-apply-alg" type="button">Áp dụng</button>
+      </div>
+      <div class="alg-note">Hỗ trợ R, L, U, D, F, B (kèm ' ngược chiều, 2 xoay 180°).</div>
+    </div>
+  </aside>
 
   <div id="hint">Kéo trên khối: xoay tầng | Kéo nền: xoay camera | C: đặt lại camera | Space: xáo trộn | Z: hoàn tác | Esc: đặt lại</div>
 
@@ -182,18 +319,18 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 
   <script>
-    // Sinh 12 bong bóng nhẹ nhàng ở nền
+    // Bong bóng nhẹ ở nền
     (function initBubbles() {
       const container = document.getElementById('bubbles');
-      const count = 12;
+      const count = 10;
       for (let i = 0; i < count; i++) {
         const b = document.createElement('span');
         b.className = 'bubble';
-        const size = 14 + Math.random() * 34;
+        const size = 14 + Math.random() * 32;
         const left = Math.random() * 100;
         const duration = 12 + Math.random() * 14;
         const delay = -(Math.random() * duration);
-        const drift = (Math.random() - 0.5) * 90;
+        const drift = (Math.random() - 0.5) * 80;
 
         b.style.width = `${size}px`;
         b.style.height = `${size}px`;
@@ -205,7 +342,7 @@
       }
     })();
 
-    // 1. KHỞI TẠO KHÔNG GIAN 3D TỐI ƯU HIỆU NĂNG
+    // 1. KHÔNG GIAN 3D TỐI ƯU HIỆU NĂNG
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
     const defaultCamPos = new THREE.Vector3(5.6, 2.2, 6.6);
@@ -235,17 +372,15 @@
     controls.target.copy(defaultCamTarget);
 
     let isResettingCamera = false;
-
     function resetCameraView() {
       isResettingCamera = true;
     }
-
     controls.addEventListener('start', () => {
       isResettingCamera = false;
     });
 
-    // 2. TẠO TEXTURE STICKER BO GÓC SẮC NÉT
-    function createStickerTexture(fillHex) {
+    // 2. TEXTURE STICKER BO GÓC + NHÃN TÂM MẶT (R, L, U, D, F, B)
+    function createStickerTexture(fillHex, centerLabel = '') {
       const size = 256;
       const canvas = document.createElement('canvas');
       canvas.width = size;
@@ -273,6 +408,15 @@
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
       ctx.stroke();
 
+      if (centerLabel) {
+        const isLight = fillHex.toLowerCase() === '#f8fafc' || fillHex.toLowerCase() === '#ffd60a';
+        ctx.fillStyle = isLight ? 'rgba(17, 24, 39, 0.78)' : 'rgba(255, 255, 255, 0.85)';
+        ctx.font = 'bold 68px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(centerLabel, size / 2, size / 2 + 2);
+      }
+
       const tex = new THREE.CanvasTexture(canvas);
       tex.anisotropy = 4;
       return tex;
@@ -282,24 +426,36 @@
     const rubikGroup = new THREE.Group();
     scene.add(rubikGroup);
 
-    // +X (Đỏ), -X (Cam), +Y (Vàng - trên), -Y (Trắng - dưới), +Z (Xanh lá), -Z (Xanh dương)
+    // +X (R - Đỏ), -X (L - Cam), +Y (U - Vàng), -Y (D - Trắng), +Z (F - Xanh lá), -Z (B - Xanh dương)
     const paletteHex = ['#d61c3a', '#ff6210', '#ffd60a', '#f8fafc', '#00ad50', '#0055d4'];
-    const faceMaterials = paletteHex.map(hex => new THREE.MeshLambertMaterial({
-      map: createStickerTexture(hex)
+    const faceLabels = ['R', 'L', 'U', 'D', 'F', 'B'];
+
+    const normalFaceMaterials = paletteHex.map(hex => new THREE.MeshLambertMaterial({
+      map: createStickerTexture(hex, '')
+    }));
+    const centerFaceMaterials = paletteHex.map((hex, i) => new THREE.MeshLambertMaterial({
+      map: createStickerTexture(hex, faceLabels[i])
     }));
     const innerMaterial = new THREE.MeshLambertMaterial({ color: 0x14161b });
     const geometry = new THREE.BoxGeometry(0.96, 0.96, 0.96);
 
+    // Viền vàng mỏng báo hiệu tầng đang xoay (chỉ dùng cho các ô đang xoay)
+    const highlightEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.985, 0.985, 0.985));
+    const highlightLineMat = new THREE.LineBasicMaterial({ color: 0xfacc15 });
+
     for (let x = -1; x <= 1; x++) {
       for (let y = -1; y <= 1; y++) {
         for (let z = -1; z <= 1; z++) {
+          const isCenterPiece = (Math.abs(x) + Math.abs(y) + Math.abs(z)) === 1;
+          const pool = isCenterPiece ? centerFaceMaterials : normalFaceMaterials;
+
           const materials = [
-            x === 1 ? faceMaterials[0] : innerMaterial,
-            x === -1 ? faceMaterials[1] : innerMaterial,
-            y === 1 ? faceMaterials[2] : innerMaterial,
-            y === -1 ? faceMaterials[3] : innerMaterial,
-            z === 1 ? faceMaterials[4] : innerMaterial,
-            z === -1 ? faceMaterials[5] : innerMaterial
+            x === 1 ? pool[0] : innerMaterial,
+            x === -1 ? pool[1] : innerMaterial,
+            y === 1 ? pool[2] : innerMaterial,
+            y === -1 ? pool[3] : innerMaterial,
+            z === 1 ? pool[4] : innerMaterial,
+            z === -1 ? pool[5] : innerMaterial
           ];
 
           const mesh = new THREE.Mesh(geometry, materials);
@@ -315,13 +471,24 @@
             z === -1 ? 5 : null
           ];
 
+          const highlightWire = new THREE.LineSegments(highlightEdges, highlightLineMat);
+          highlightWire.visible = false;
+          mesh.add(highlightWire);
+          mesh.userData.highlightWire = highlightWire;
+
           rubikGroup.add(mesh);
           cubies.push(mesh);
         }
       }
     }
 
-    // 3. BIẾN TƯƠNG TÁC, LỊCH SỬ, ĐỒNG HỒ & KỶ LỤC
+    function setLayerHighlight(list, enabled) {
+      list.forEach(c => {
+        if (c.userData.highlightWire) c.userData.highlightWire.visible = enabled;
+      });
+    }
+
+    // 3. BIẾN TƯƠNG TÁC, THUẬT TOÁN, ĐỒNG HỒ & KỶ LỤC
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
     let isDragging = false;
@@ -337,9 +504,13 @@
     let rotationAxis = null;
     let targetAngle = 0;
     let currentAngle = 0;
-    let scrambleQueue = [];
+
+    // Hàng đợi bước xoay dùng chung cho Xáo trộn & Thuật toán
+    let moveQueue = [];
+    let isQueueRunning = false;
     let isScrambling = false;
     let moveHistory = [];
+    let loggedNotations = [];
     let isUndoing = false;
 
     let scrambleSteps = 20;
@@ -357,6 +528,19 @@
     const movesEl = document.getElementById('moves');
     const bestEl = document.getElementById('best');
     const statusEl = document.getElementById('status');
+    const moveLogEl = document.getElementById('move-log');
+    const logCountEl = document.getElementById('log-count');
+    const algInputEl = document.getElementById('alg-input');
+
+    // Quy đổi ký hiệu chuẩn sang trục/tầng/góc
+    const FACE_SPEC = {
+      R: { axis: 'x', layer: 1, cw: -1 },
+      L: { axis: 'x', layer: -1, cw: 1 },
+      U: { axis: 'y', layer: 1, cw: -1 },
+      D: { axis: 'y', layer: -1, cw: 1 },
+      F: { axis: 'z', layer: 1, cw: -1 },
+      B: { axis: 'z', layer: -1, cw: 1 }
+    };
 
     function formatTime(ms) {
       const minutes = Math.floor(ms / 60000);
@@ -382,9 +566,7 @@
     function saveBestRecord() {
       try {
         localStorage.setItem(BEST_STORAGE_KEY, JSON.stringify(bestRecord));
-      } catch (err) {
-        // Bỏ qua nếu trình duyệt chặn localStorage
-      }
+      } catch (err) {}
     }
 
     function updateBestHUD() {
@@ -410,6 +592,14 @@
       return updated;
     }
 
+    function updateMoveLogUI() {
+      logCountEl.textContent = String(loggedNotations.length);
+      moveLogEl.textContent = loggedNotations.length > 0
+        ? loggedNotations.join(' ')
+        : 'Chưa có nước xoay nào.';
+      moveLogEl.scrollTop = moveLogEl.scrollHeight;
+    }
+
     function updateHUD() {
       movesEl.textContent = `Moves: ${moveCount}`;
     }
@@ -433,9 +623,11 @@
       stopTimer();
       gameState = 'IDLE';
       moveCount = 0;
+      loggedNotations = [];
       timerEl.textContent = '00:00.00';
       statusEl.textContent = '';
       updateHUD();
+      updateMoveLogUI();
     }
 
     function onUserMoveStarted() {
@@ -484,8 +676,8 @@
 
     // 4. ĐIỀU KHIỂN CHUỘT & PHÍM TIỆN ÍCH
     window.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('#controls-bar')) return;
-      if (isAnimating || isScrambling || scrambleQueue.length > 0) return;
+      if (e.target.closest('#side-panel') || e.target.closest('#top-options')) return;
+      if (isAnimating || isQueueRunning || moveQueue.length > 0) return;
       getMouseNDC(e);
       raycaster.setFromCamera(mouse, camera);
       const intersects = raycaster.intersectObjects(cubies);
@@ -503,7 +695,7 @@
     });
 
     window.addEventListener('pointermove', (e) => {
-      if (!isDragging || isAnimating || isScrambling) return;
+      if (!isDragging || isAnimating || isQueueRunning) return;
 
       const deltaX = e.clientX - startMouse.x;
       const deltaY = e.clientY - startMouse.y;
@@ -572,10 +764,10 @@
 
     window.addEventListener('pointerup', () => {
       isDragging = false;
-      if (!isAnimating && !isScrambling && scrambleQueue.length === 0) controls.enabled = true;
+      if (!isAnimating && !isQueueRunning && moveQueue.length === 0) controls.enabled = true;
     });
 
-    function startLayerRotation(layerCoord) {
+    function startLayerRotation(layerCoord, label = '') {
       isAnimating = true;
       currentAngle = 0;
       pivot.rotation.set(0, 0, 0);
@@ -583,56 +775,119 @@
 
       const roundedCoord = Math.round(layerCoord);
       activeCubies = cubies.filter(c => Math.round(c.position[rotationAxis]) === roundedCoord);
+      setLayerHighlight(activeCubies, true);
       activeCubies.forEach(c => pivot.attach(c));
+      pivot.userData.currentLabel = label;
+    }
+
+    function runNextQueuedMove() {
+      if (moveQueue.length === 0) {
+        const finishedScramble = isScrambling;
+        isQueueRunning = false;
+        isScrambling = false;
+        if (finishedScramble) {
+          gameState = 'READY';
+          statusEl.textContent = 'SẴN SÀNG';
+        }
+        controls.enabled = true;
+        return;
+      }
+      const nextMove = moveQueue.shift();
+      rotationAxis = nextMove.axis;
+      targetAngle = nextMove.angle;
+      startLayerRotation(nextMove.layer, nextMove.label || '');
     }
 
     function scrambleCube(moves = scrambleSteps) {
-      if (isAnimating || isScrambling || scrambleQueue.length > 0) return;
+      if (isAnimating || isQueueRunning || moveQueue.length > 0) return;
       resetStats();
       moveHistory = [];
       isScrambling = true;
+      isQueueRunning = true;
 
-      const axes = ['x', 'y', 'z'];
-      const layers = [-1, 0, 1];
-      const dirs = [1, -1];
+      const faces = ['R', 'L', 'U', 'D', 'F', 'B'];
+      const mods = ['', "'"];
 
       for (let i = 0; i < moves; i++) {
-        scrambleQueue.push({
-          axis: axes[Math.floor(Math.random() * 3)],
-          layer: layers[Math.floor(Math.random() * 3)],
-          angle: dirs[Math.floor(Math.random() * 2)] * (Math.PI / 2)
+        const f = faces[Math.floor(Math.random() * faces.length)];
+        const mod = mods[Math.floor(Math.random() * mods.length)];
+        const spec = FACE_SPEC[f];
+        const dir = mod === "'" ? -spec.cw : spec.cw;
+        moveQueue.push({
+          axis: spec.axis,
+          layer: spec.layer,
+          angle: dir * (Math.PI / 2),
+          label: `${f}${mod}`
         });
       }
 
       controls.enabled = false;
-      runNextScrambleMove();
+      runNextQueuedMove();
     }
 
-    function runNextScrambleMove() {
-      if (scrambleQueue.length === 0) {
-        isScrambling = false;
-        gameState = 'READY';
-        controls.enabled = true;
+    function parseAlgorithm(text) {
+      const tokens = text.trim().toUpperCase().split(/\s+/).filter(Boolean);
+      if (tokens.length === 0) return null;
+
+      const steps = [];
+      for (const tok of tokens) {
+        const match = tok.match(/^([RLUDFBM])(['2])?$/);
+        if (!match) return null;
+        const face = match[1];
+        const suffix = match[2] || '';
+
+        if (face === 'M') {
+          const dir = suffix === "'" ? 1 : -1;
+          const quarter = dir * (Math.PI / 2);
+          const count = suffix === '2' ? 2 : 1;
+          for (let k = 0; k < count; k++) {
+            steps.push({ axis: 'x', layer: 0, angle: quarter, label: tok });
+          }
+          continue;
+        }
+
+        const spec = FACE_SPEC[face];
+        const dir = suffix === "'" ? -spec.cw : spec.cw;
+        const quarter = dir * (Math.PI / 2);
+        const count = suffix === '2' ? 2 : 1;
+        for (let k = 0; k < count; k++) {
+          steps.push({ axis: spec.axis, layer: spec.layer, angle: quarter, label: tok });
+        }
+      }
+      return steps;
+    }
+
+    function applyAlgorithm() {
+      if (isAnimating || isQueueRunning || moveQueue.length > 0) return;
+      const steps = parseAlgorithm(algInputEl.value);
+      if (!steps) {
+        statusEl.textContent = 'Thuật toán chưa đúng!';
         return;
       }
-      const nextMove = scrambleQueue.shift();
-      rotationAxis = nextMove.axis;
-      targetAngle = nextMove.angle;
-      startLayerRotation(nextMove.layer);
+      statusEl.textContent = '';
+      if (gameState === 'IDLE') {
+        gameState = 'READY';
+      }
+      isScrambling = false;
+      isQueueRunning = true;
+      moveQueue = steps;
+      controls.enabled = false;
+      runNextQueuedMove();
     }
 
     function undoMove() {
-      if (isAnimating || isScrambling || scrambleQueue.length > 0 || moveHistory.length === 0) return;
+      if (isAnimating || isQueueRunning || moveQueue.length > 0 || moveHistory.length === 0) return;
       const lastMove = moveHistory.pop();
       isUndoing = true;
       controls.enabled = false;
       rotationAxis = lastMove.axis;
       targetAngle = -lastMove.angle;
-      startLayerRotation(lastMove.layer);
+      startLayerRotation(lastMove.layer, '');
     }
 
     function resetCube() {
-      scrambleQueue = [];
+      moveQueue = [];
+      isQueueRunning = false;
       isScrambling = false;
       moveHistory = [];
       isUndoing = false;
@@ -643,6 +898,7 @@
       pivot.updateMatrixWorld();
 
       cubies.forEach(c => {
+        setLayerHighlight([c], false);
         rubikGroup.add(c);
         c.position.copy(c.userData.initPos);
         c.quaternion.copy(c.userData.initQuat);
@@ -671,10 +927,6 @@
       });
     });
 
-    document.getElementById('btn-cam').addEventListener('click', (e) => {
-      e.currentTarget.blur();
-      resetCameraView();
-    });
     document.getElementById('btn-scramble').addEventListener('click', (e) => {
       e.currentTarget.blur();
       scrambleCube(scrambleSteps);
@@ -687,8 +939,23 @@
       e.currentTarget.blur();
       resetCube();
     });
+    document.getElementById('btn-cam').addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      resetCameraView();
+    });
+    document.getElementById('btn-apply-alg').addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      applyAlgorithm();
+    });
+    algInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        applyAlgorithm();
+      }
+    });
 
     window.addEventListener('keydown', (e) => {
+      if (document.activeElement === algInputEl) return;
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (e.code === 'KeyC') {
@@ -728,11 +995,14 @@
         if (Math.abs(targetAngle - currentAngle) <= Math.abs(step)) {
           const completedAngle = targetAngle;
           const completedAxis = rotationAxis;
+          const completedLabel = pivot.userData.currentLabel || '';
           const wasScrambling = isScrambling;
+          const wasQueue = isQueueRunning;
 
           pivot.rotation[completedAxis] = completedAngle;
           pivot.updateMatrixWorld();
 
+          setLayerHighlight(activeCubies, false);
           activeCubies.forEach(c => {
             rubikGroup.attach(c);
             c.position.set(
@@ -748,6 +1018,7 @@
             : 0;
 
           pivot.rotation.set(0, 0, 0);
+          pivot.userData.currentLabel = '';
           pivot.updateMatrixWorld();
           activeCubies = [];
           currentAngle = 0;
@@ -760,18 +1031,19 @@
               layer: roundedLayer,
               angle: completedAngle
             });
+            if (completedLabel) {
+              loggedNotations.push(completedLabel);
+              updateMoveLogUI();
+            }
+          }
+          if (isUndoing && loggedNotations.length > 0) {
+            loggedNotations.pop();
+            updateMoveLogUI();
           }
           isUndoing = false;
 
-          if (wasScrambling) {
-            if (scrambleQueue.length > 0) {
-              runNextScrambleMove();
-            } else {
-              isScrambling = false;
-              gameState = 'READY';
-              statusEl.textContent = 'SẴN SÀNG';
-              controls.enabled = true;
-            }
+          if (wasQueue) {
+            runNextQueuedMove();
           } else {
             if (gameState === 'SOLVING') {
               statusEl.textContent = '';
@@ -806,6 +1078,7 @@
     });
 
     updateBestHUD();
+    updateMoveLogUI();
     animate();
   </script>
 </body>
