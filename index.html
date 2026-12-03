@@ -23,6 +23,10 @@
       pointer-events: none;
       user-select: none;
     }
+    #best {
+      color: rgba(250, 204, 21, 0.88);
+      font-size: 13px;
+    }
     #status {
       color: #4ade80;
       font-weight: bold;
@@ -102,6 +106,7 @@
   <div id="hud">
     <div id="timer">00:00.00</div>
     <div id="moves">Moves: 0</div>
+    <div id="best">Best: --:--.-- | --m</div>
     <div id="status"></div>
   </div>
 
@@ -157,7 +162,7 @@
     controls.dampingFactor = 0.08;
     controls.enablePan = false;
 
-    // 2. TẠO TEXTURE STICKER BO GÓC SẮC NÉT (1 MESH / VIÊN -> SIÊU MƯỢT)
+    // 2. TẠO TEXTURE STICKER BO GÓC SẮC NÉT
     function createStickerTexture(fillHex) {
       const size = 256;
       const canvas = document.createElement('canvas');
@@ -165,11 +170,9 @@
       canvas.height = size;
       const ctx = canvas.getContext('2d');
 
-      // Viền nhựa đen ngoài cùng
       ctx.fillStyle = '#14161b';
       ctx.fillRect(0, 0, size, size);
 
-      // Ô màu bo góc bên trong
       const pad = 16;
       const w = size - pad * 2;
       const r = 26;
@@ -184,7 +187,6 @@
       ctx.fillStyle = fillHex;
       ctx.fill();
 
-      // Viền sáng nhẹ tạo cảm giác sticker nổi 3D
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
       ctx.stroke();
@@ -237,7 +239,7 @@
       }
     }
 
-    // 3. BIẾN TƯƠNG TÁC, LỊCH SỬ & ĐỒNG HỒ
+    // 3. BIẾN TƯƠNG TÁC, LỊCH SỬ, ĐỒNG HỒ & KỶ LỤC
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
     let isDragging = false;
@@ -266,8 +268,12 @@
     let startTime = 0;
     let timerInterval = null;
 
+    const BEST_STORAGE_KEY = 'rubik3d_hoang_son_best_v1';
+    let bestRecord = loadBestRecord();
+
     const timerEl = document.getElementById('timer');
     const movesEl = document.getElementById('moves');
+    const bestEl = document.getElementById('best');
     const statusEl = document.getElementById('status');
 
     function formatTime(ms) {
@@ -275,6 +281,51 @@
       const seconds = Math.floor((ms % 60000) / 1000);
       const centis = Math.floor((ms % 1000) / 10);
       return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(centis).padStart(2, '0')}`;
+    }
+
+    function loadBestRecord() {
+      try {
+        const raw = localStorage.getItem(BEST_STORAGE_KEY);
+        if (!raw) return { timeMs: null, moves: null };
+        const parsed = JSON.parse(raw);
+        return {
+          timeMs: typeof parsed.timeMs === 'number' && parsed.timeMs > 0 ? parsed.timeMs : null,
+          moves: typeof parsed.moves === 'number' && parsed.moves > 0 ? parsed.moves : null
+        };
+      } catch (err) {
+        return { timeMs: null, moves: null };
+      }
+    }
+
+    function saveBestRecord() {
+      try {
+        localStorage.setItem(BEST_STORAGE_KEY, JSON.stringify(bestRecord));
+      } catch (err) {
+        // Bỏ qua nếu trình duyệt chặn localStorage
+      }
+    }
+
+    function updateBestHUD() {
+      const timeText = bestRecord.timeMs !== null ? formatTime(bestRecord.timeMs) : '--:--.--';
+      const movesText = bestRecord.moves !== null ? `${bestRecord.moves}m` : '--m';
+      bestEl.textContent = `Best: ${timeText} | ${movesText}`;
+    }
+
+    function recordSolveIfBest(elapsedMs, moves) {
+      let updated = false;
+      if (bestRecord.timeMs === null || elapsedMs < bestRecord.timeMs) {
+        bestRecord.timeMs = elapsedMs;
+        updated = true;
+      }
+      if (bestRecord.moves === null || moves < bestRecord.moves) {
+        bestRecord.moves = moves;
+        updated = true;
+      }
+      if (updated) {
+        saveBestRecord();
+        updateBestHUD();
+      }
+      return updated;
     }
 
     function updateHUD() {
@@ -625,9 +676,12 @@
               updateHUD();
 
               if (checkSolved()) {
+                const elapsedMs = performance.now() - startTime;
+                timerEl.textContent = formatTime(elapsedMs);
                 stopTimer();
                 gameState = 'IDLE';
-                statusEl.textContent = 'HOÀN THÀNH!';
+                const isNewBest = recordSolveIfBest(elapsedMs, moveCount);
+                statusEl.textContent = isNewBest ? 'HOÀN THÀNH! (KỶ LỤC MỚI)' : 'HOÀN THÀNH!';
               }
             }
             controls.enabled = true;
@@ -648,6 +702,7 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
+    updateBestHUD();
     animate();
   </script>
 </body>
