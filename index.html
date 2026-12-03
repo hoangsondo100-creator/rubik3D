@@ -208,7 +208,7 @@
     // 1. KHỞI TẠO KHÔNG GIAN 3D TỐI ƯU HIỆU NĂNG
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-    const defaultCamPos = new THREE.Vector3(5.6, 4.6, 6.6);
+    const defaultCamPos = new THREE.Vector3(5.6, 2.2, 6.6);
     const defaultCamTarget = new THREE.Vector3(0, 0, 0);
     camera.position.copy(defaultCamPos);
 
@@ -234,14 +234,12 @@
     controls.enablePan = false;
     controls.target.copy(defaultCamTarget);
 
-    // Trạng thái lướt mượt camera về góc chuẩn
     let isResettingCamera = false;
 
     function resetCameraView() {
       isResettingCamera = true;
     }
 
-    // Hủy tự lướt camera nếu người dùng chủ động kéo/zoom giữa chừng
     controls.addEventListener('start', () => {
       isResettingCamera = false;
     });
@@ -284,8 +282,8 @@
     const rubikGroup = new THREE.Group();
     scene.add(rubikGroup);
 
-    // +X (Đỏ), -X (Cam), +Y (Trắng), -Y (Vàng), +Z (Xanh lá), -Z (Xanh dương)
-    const paletteHex = ['#d61c3a', '#ff6210', '#f8fafc', '#ffd60a', '#00ad50', '#0055d4'];
+    // +X (Đỏ), -X (Cam), +Y (Vàng - trên), -Y (Trắng - dưới), +Z (Xanh lá), -Z (Xanh dương)
+    const paletteHex = ['#d61c3a', '#ff6210', '#ffd60a', '#f8fafc', '#00ad50', '#0055d4'];
     const faceMaterials = paletteHex.map(hex => new THREE.MeshLambertMaterial({
       map: createStickerTexture(hex)
     }));
