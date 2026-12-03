@@ -125,7 +125,7 @@
     <button id="btn-reset" class="ctrl-btn" type="button">Reset</button>
   </div>
 
-  <div id="hint">Chuột: xoay tầng / camera | Phím R, L, U, D, F, B (+Shift ngược chiều) | Space: xáo trộn | Z: hoàn tác | Esc: đặt lại</div>
+  <div id="hint">Kéo trên khối: xoay tầng | Kéo nền: xoay camera | Space: xáo trộn | Z: hoàn tác | Esc: đặt lại</div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -207,20 +207,11 @@
     let scrambleSteps = 20;
     let rotateSpeed = 0.25;
 
+    // Trạng thái ván chơi: 'IDLE' (chưa xáo), 'READY' (xáo xong, chờ xoay), 'SOLVING' (đang giải)
     let gameState = 'IDLE';
     let moveCount = 0;
     let startTime = 0;
     let timerInterval = null;
-
-    // Bảng quy đổi ký hiệu phím (đồng bộ chiều xoay trực quan giữa mặt trước và mặt sau)
-    const NOTATION_MAP = {
-      KeyR: { axis: 'x', layer: 1, cwDir: -1 },
-      KeyL: { axis: 'x', layer: -1, cwDir: 1 },
-      KeyU: { axis: 'y', layer: 1, cwDir: -1 },
-      KeyD: { axis: 'y', layer: -1, cwDir: 1 },
-      KeyF: { axis: 'z', layer: 1, cwDir: -1 },
-      KeyB: { axis: 'z', layer: -1, cwDir: -1 }
-    };
 
     function formatTime(ms) {
       const minutes = Math.floor(ms / 60000);
@@ -300,7 +291,7 @@
       mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
     }
 
-    // 4. ĐIỀU KHIỂN CHUỘT & PHÍM BẤM
+    // 4. ĐIỀU KHIỂN CHUỘT & PHÍM TIỆN ÍCH
     window.addEventListener('pointerdown', (e) => {
       if (e.target.closest('#controls-bar')) return;
       if (isAnimating || isScrambling || scrambleQueue.length > 0) return;
@@ -402,20 +393,6 @@
       activeCubies.forEach(c => pivot.attach(c));
     }
 
-    function executeNotationMove(code, isPrime = false) {
-      if (isAnimating || isScrambling || scrambleQueue.length > 0) return;
-      const moveSpec = NOTATION_MAP[code];
-      if (!moveSpec) return;
-
-      isDragging = false;
-      controls.enabled = false;
-      rotationAxis = moveSpec.axis;
-      const dir = isPrime ? -moveSpec.cwDir : moveSpec.cwDir;
-      targetAngle = dir * (Math.PI / 2);
-      onUserMoveStarted();
-      startLayerRotation(moveSpec.layer);
-    }
-
     function scrambleCube(moves = scrambleSteps) {
       if (isAnimating || isScrambling || scrambleQueue.length > 0) return;
       resetStats();
@@ -423,13 +400,13 @@
       isScrambling = true;
 
       const axes = ['x', 'y', 'z'];
-      const layers = [-1, 1];
+      const layers = [-1, 0, 1];
       const dirs = [1, -1];
 
       for (let i = 0; i < moves; i++) {
         scrambleQueue.push({
           axis: axes[Math.floor(Math.random() * 3)],
-          layer: layers[Math.floor(Math.random() * 2)],
+          layer: layers[Math.floor(Math.random() * 3)],
           angle: dirs[Math.floor(Math.random() * 2)] * (Math.PI / 2)
         });
       }
@@ -517,10 +494,7 @@
     window.addEventListener('keydown', (e) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
 
-      if (NOTATION_MAP[e.code]) {
-        e.preventDefault();
-        executeNotationMove(e.code, e.shiftKey);
-      } else if (e.code === 'Space') {
+      if (e.code === 'Space') {
         e.preventDefault();
         scrambleCube(scrambleSteps);
       } else if (e.code === 'Escape') {
