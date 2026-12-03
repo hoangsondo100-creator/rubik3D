@@ -482,7 +482,7 @@
     const mouse = new THREE.Vector2();
     let isDragging = false;
     let isAnimating = false;
-    let pointerHeldOnCubie = false;
+    let isLayerMode = false;
     let startMouse = new THREE.Vector2();
     let intersectPoint = null;
     let intersectNormal = null;
@@ -530,11 +530,9 @@
       B: { axis: 'z', layer: -1, cw: 1 }
     };
 
-    function syncCameraLock() {
-      const locked = pointerHeldOnCubie || isDragging || isAnimating || isQueueRunning || moveQueue.length > 0;
+    function setCameraLocked(locked) {
       controls.enabled = !locked;
       if (locked) {
-        // Ngắt quán tính xoay camera cũ khi vừa chạm vào khối
         const prevDamping = controls.enableDamping;
         controls.enableDamping = false;
         controls.update();
@@ -674,26 +672,38 @@
       mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
     }
 
-    // 4. ĐIỀU KHIỂN CHUỘT & PHÍM TIỆN ÍCH
-    window.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('#side-panel') || e.target.closest('#top-options')) return;
-      if (isAnimating || isQueueRunning || moveQueue.length > 0) return;
+    // 4. ĐIỀU KHIỂN CHUỘT & PHÍM TIỆN ÍCH (CHẶN CAPTURE TRƯỚC ORBITCONTROLS)
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (isAnimating || isQueueRunning || moveQueue.length > 0) {
+        e.stopImmediatePropagation();
+        setCameraLocked(true);
+        return;
+      }
+
       getMouseNDC(e);
       raycaster.setFromCamera(mouse, camera);
       const intersects = raycaster.intersectObjects(cubies);
 
       if (intersects.length > 0) {
+        // Bấm trúng khối: chặn OrbitControls bắt sự kiện ngay lập tức
+        e.stopImmediatePropagation();
         isResettingCamera = false;
-        pointerHeldOnCubie = true;
+        isLayerMode = true;
         isDragging = true;
+        setCameraLocked(true);
+
         startMouse.set(e.clientX, e.clientY);
         selectedCubie = intersects[0].object;
         intersectPoint = intersects[0].point.clone();
         intersectNormal = intersects[0].face.normal.clone()
           .transformDirection(selectedCubie.matrixWorld).round();
-        syncCameraLock();
+      } else {
+        // Bấm nền trống: cho phép xoay camera bình thường
+        isLayerMode = false;
+        isDragging = false;
+        setCameraLocked(false);
       }
-    });
+    }, { capture: true });
 
     window.addEventListener('pointermove', (e) => {
       if (!isDragging || isAnimating || isQueueRunning) return;
@@ -762,9 +772,11 @@
     });
 
     function releasePointerCubie() {
-      pointerHeldOnCubie = false;
       isDragging = false;
-      syncCameraLock();
+      isLayerMode = false;
+      if (!isAnimating && !isQueueRunning && moveQueue.length === 0) {
+        setCameraLocked(false);
+      }
     }
 
     window.addEventListener('pointerup', releasePointerCubie);
@@ -775,7 +787,7 @@
       currentAngle = 0;
       pivot.rotation.set(0, 0, 0);
       pivot.updateMatrixWorld();
-      syncCameraLock();
+      setCameraLocked(true);
 
       const roundedCoord = Math.round(layerCoord);
       activeCubies = cubies.filter(c => Math.round(c.position[rotationAxis]) === roundedCoord);
@@ -792,7 +804,7 @@
           gameState = 'READY';
           statusEl.textContent = 'SẴN SÀNG';
         }
-        syncCameraLock();
+        if (!isLayerMode) setCameraLocked(false);
         return;
       }
       const nextMove = moveQueue.shift();
@@ -824,7 +836,7 @@
         });
       }
 
-      syncCameraLock();
+      setCameraLocked(true);
       runNextQueuedMove();
     }
 
@@ -874,7 +886,7 @@
       isScrambling = false;
       isQueueRunning = true;
       moveQueue = steps;
-      syncCameraLock();
+      setCameraLocked(true);
       runNextQueuedMove();
     }
 
@@ -894,7 +906,7 @@
       moveHistory = [];
       isUndoing = false;
       isAnimating = false;
-      pointerHeldOnCubie = false;
+      isLayerMode = false;
       isDragging = false;
       currentAngle = 0;
       targetAngle = 0;
@@ -909,7 +921,7 @@
       });
 
       resetStats();
-      syncCameraLock();
+      setCameraLocked(false);
     }
 
     document.querySelectorAll('#scramble-steps-group .seg-btn').forEach(btn => {
@@ -1061,7 +1073,7 @@
                 statusEl.textContent = isNewBest ? 'HOÀN THÀNH! (KỶ LỤC MỚI)' : 'HOÀN THÀNH!';
               }
             }
-            syncCameraLock();
+            if (!isLayerMode) setCameraLocked(false);
           }
         } else {
           currentAngle += step;
@@ -1069,7 +1081,9 @@
         }
       }
 
-      controls.update();
+      if (controls.enabled) {
+        controls.update();
+      }
       renderer.render(scene, camera);
     }
 
