@@ -602,11 +602,6 @@
     const btnToggleNetEl = document.getElementById('btn-toggle-net');
     let isNetVisible = true;
 
-    const checkNormals = [
-      new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
-      new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
-      new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
-    ];
     const localDirs = [
       new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
       new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
@@ -754,7 +749,7 @@
     let startTime = 0;
     let timerInterval = null;
 
-    const BEST_STORAGE_KEY = 'rubik3d_hoang_son_best_v1';
+    const BEST_STORAGE_KEY = 'rubik3d_hoang_son_best_v2';
     let bestRecord = loadBestRecord();
 
     const timerEl = document.getElementById('timer');
@@ -882,18 +877,28 @@
     }
 
     function checkSolved() {
-      for (const n of checkNormals) {
-        let faceColor = null;
-        for (const c of cubies) {
-          if (Math.round(c.position.dot(n)) === 1) {
-            for (let i = 0; i < 6; i++) {
-              tmpDir.copy(localDirs[i]).applyQuaternion(c.quaternion).round();
-              if (tmpDir.equals(n)) {
-                const colorIdx = c.userData.faceColors[i];
-                if (faceColor === null) faceColor = colorIdx;
-                else if (faceColor !== colorIdx) return false;
-              }
-            }
+      for (const c of cubies) {
+        c.getWorldPosition(tmpWorldPos);
+        const rx = Math.round(tmpWorldPos.x);
+        const ry = Math.round(tmpWorldPos.y);
+        const rz = Math.round(tmpWorldPos.z);
+
+        const ix = Math.round(c.userData.initPos.x);
+        const iy = Math.round(c.userData.initPos.y);
+        const iz = Math.round(c.userData.initPos.z);
+
+        if (rx !== ix || ry !== iy || rz !== iz) {
+          return false;
+        }
+
+        c.getWorldQuaternion(tmpWorldQuat);
+        for (let i = 0; i < 6; i++) {
+          const expectedColor = c.userData.faceColors[i];
+          if (expectedColor === null) continue;
+
+          tmpDir.copy(localDirs[i]).applyQuaternion(tmpWorldQuat).round();
+          if (!tmpDir.equals(localDirs[i])) {
+            return false;
           }
         }
       }
