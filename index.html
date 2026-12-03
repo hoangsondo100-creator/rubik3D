@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <title>Rubik 3D - HoàngSơn</title>
+  <title>Rubik 3D - Hoàng Sơn</title>
   <style>
     body {
       margin: 0;
@@ -22,7 +22,6 @@
       line-height: 1.6;
       pointer-events: none;
       user-select: none;
-      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
     }
     #status {
       color: #4ade80;
@@ -42,21 +41,20 @@
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      background: rgba(255, 255, 255, 0.06);
+      background: rgba(24, 27, 34, 0.88);
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 6px;
       padding: 3px 6px;
-      color: rgba(255, 255, 255, 0.75);
+      color: rgba(255, 255, 255, 0.78);
       font-size: 12px;
       user-select: none;
-      backdrop-filter: blur(6px);
     }
     .ctrl-label {
       margin-right: 2px;
       opacity: 0.8;
     }
     .ctrl-btn {
-      background: rgba(255, 255, 255, 0.08);
+      background: rgba(30, 34, 42, 0.9);
       color: rgba(255, 255, 255, 0.92);
       border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 6px;
@@ -65,7 +63,6 @@
       font-size: 13px;
       cursor: pointer;
       user-select: none;
-      backdrop-filter: blur(6px);
     }
     .seg-btn {
       background: transparent;
@@ -79,7 +76,7 @@
       user-select: none;
     }
     .ctrl-btn:hover, .seg-btn:hover {
-      background: rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.16);
     }
     .seg-btn.active {
       background: rgba(74, 222, 128, 0.22);
@@ -118,9 +115,9 @@
 
     <div class="ctrl-group" id="speed-group">
       <span class="ctrl-label">Speed:</span>
-      <button class="seg-btn" data-speed="0.12" type="button">Chậm</button>
-      <button class="seg-btn active" data-speed="0.25" type="button">Vừa</button>
-      <button class="seg-btn" data-speed="0.55" type="button">Siêu tốc</button>
+      <button class="seg-btn" data-speed="0.14" type="button">Chậm</button>
+      <button class="seg-btn active" data-speed="0.28" type="button">Vừa</button>
+      <button class="seg-btn" data-speed="0.58" type="button">Siêu tốc</button>
     </div>
 
     <button id="btn-scramble" class="ctrl-btn" type="button">Scramble</button>
@@ -132,60 +129,69 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/geometries/RoundedBoxGeometry.js"></script>
 
   <script>
-    // 1. KHỞI TẠO KHÔNG GIAN 3D & HỆ THỐNG ÁNH SÁNG
+    // 1. KHỞI TẠO KHÔNG GIAN 3D TỐI ƯU HIỆU NĂNG
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
     camera.position.set(5.6, 4.6, 6.6);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance'
+    });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     document.body.appendChild(renderer.domElement);
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x222630, 0.5);
-    hemiLight.position.set(0, 10, 0);
-    scene.add(hemiLight);
-
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
-    keyLight.position.set(7, 11, 9);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 0.45);
+    keyLight.position.set(6, 10, 8);
     scene.add(keyLight);
-
-    const rimLight = new THREE.DirectionalLight(0xa5c8ff, 0.55);
-    rimLight.position.set(-8, -6, -7);
-    scene.add(rimLight);
 
     const controls = new THREE.OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
     controls.enablePan = false;
 
-    // 2. TẠO KHỐI BO GÓC ĐỀU 3 TRỤC & 6 MẶT STICKER NỔI 3D
-    function createStickerGeometry(size, radius) {
-      const shape = new THREE.Shape();
-      const half = size / 2 - radius;
-      shape.absarc(half, half, radius, 0, Math.PI / 2, false);
-      shape.absarc(-half, half, radius, Math.PI / 2, Math.PI, false);
-      shape.absarc(-half, -half, radius, Math.PI, Math.PI * 1.5, false);
-      shape.absarc(half, -half, radius, Math.PI * 1.5, Math.PI * 2, false);
+    // 2. TẠO TEXTURE STICKER BO GÓC SẮC NÉT (1 MESH / VIÊN -> SIÊU MƯỢT)
+    function createStickerTexture(fillHex) {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
 
-      const geom = new THREE.ExtrudeGeometry(shape, {
-        depth: 0.014,
-        bevelEnabled: true,
-        bevelSegments: 2,
-        steps: 1,
-        bevelSize: 0.008,
-        bevelThickness: 0.006,
-        curveSegments: 4
-      });
-      geom.center();
-      return geom;
+      // Viền nhựa đen ngoài cùng
+      ctx.fillStyle = '#14161b';
+      ctx.fillRect(0, 0, size, size);
+
+      // Ô màu bo góc bên trong
+      const pad = 16;
+      const w = size - pad * 2;
+      const r = 26;
+      ctx.beginPath();
+      ctx.moveTo(pad + r, pad);
+      ctx.arcTo(pad + w, pad, pad + w, pad + w, r);
+      ctx.arcTo(pad + w, pad + w, pad, pad + w, r);
+      ctx.arcTo(pad, pad + w, pad, pad, r);
+      ctx.arcTo(pad, pad, pad + w, pad, r);
+      ctx.closePath();
+
+      ctx.fillStyle = fillHex;
+      ctx.fill();
+
+      // Viền sáng nhẹ tạo cảm giác sticker nổi 3D
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.stroke();
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = 4;
+      return tex;
     }
 
     const cubies = [];
@@ -193,59 +199,40 @@
     scene.add(rubikGroup);
 
     // +X (Đỏ), -X (Cam), +Y (Trắng), -Y (Vàng), +Z (Xanh lá), -Z (Xanh dương)
-    const palette = [0xc91a38, 0xff5e0e, 0xf5f7fa, 0xffd500, 0x00a84f, 0x0052cc];
-    const bodyGeometry = new THREE.RoundedBoxGeometry(0.95, 0.95, 0.95, 4, 0.07);
-    const bodyMaterial = new THREE.MeshStandardMaterial({
-      color: 0x15171c,
-      roughness: 0.42,
-      metalness: 0.08
-    });
-
-    const stickerGeometry = createStickerGeometry(0.80, 0.055);
-    const stickerMaterials = palette.map(hex => new THREE.MeshStandardMaterial({
-      color: hex,
-      roughness: 0.22,
-      metalness: 0.04,
-      side: THREE.DoubleSide
+    const paletteHex = ['#d61c3a', '#ff6210', '#f8fafc', '#ffd60a', '#00ad50', '#0055d4'];
+    const faceMaterials = paletteHex.map(hex => new THREE.MeshLambertMaterial({
+      map: createStickerTexture(hex)
     }));
-
-    const stickerOffset = 0.481;
-    const faceConfigs = [
-      { idx: 0, pos: [stickerOffset, 0, 0], rot: [0, Math.PI / 2, 0] },
-      { idx: 1, pos: [-stickerOffset, 0, 0], rot: [0, -Math.PI / 2, 0] },
-      { idx: 2, pos: [0, stickerOffset, 0], rot: [-Math.PI / 2, 0, 0] },
-      { idx: 3, pos: [0, -stickerOffset, 0], rot: [Math.PI / 2, 0, 0] },
-      { idx: 4, pos: [0, 0, stickerOffset], rot: [0, 0, 0] },
-      { idx: 5, pos: [0, 0, -stickerOffset], rot: [0, Math.PI, 0] }
-    ];
+    const innerMaterial = new THREE.MeshLambertMaterial({ color: 0x14161b });
+    const geometry = new THREE.BoxGeometry(0.96, 0.96, 0.96);
 
     for (let x = -1; x <= 1; x++) {
       for (let y = -1; y <= 1; y++) {
         for (let z = -1; z <= 1; z++) {
-          const cubieMesh = new THREE.Mesh(bodyGeometry, bodyMaterial);
-          cubieMesh.position.set(x, y, z);
-          cubieMesh.userData.initPos = new THREE.Vector3(x, y, z);
-          cubieMesh.userData.initQuat = cubieMesh.quaternion.clone();
-          cubieMesh.userData.faceColors = [
-            x === 1 ? palette[0] : null,
-            x === -1 ? palette[1] : null,
-            y === 1 ? palette[2] : null,
-            y === -1 ? palette[3] : null,
-            z === 1 ? palette[4] : null,
-            z === -1 ? palette[5] : null
+          const materials = [
+            x === 1 ? faceMaterials[0] : innerMaterial,
+            x === -1 ? faceMaterials[1] : innerMaterial,
+            y === 1 ? faceMaterials[2] : innerMaterial,
+            y === -1 ? faceMaterials[3] : innerMaterial,
+            z === 1 ? faceMaterials[4] : innerMaterial,
+            z === -1 ? faceMaterials[5] : innerMaterial
           ];
 
-          faceConfigs.forEach(cfg => {
-            if (cubieMesh.userData.faceColors[cfg.idx] !== null) {
-              const sticker = new THREE.Mesh(stickerGeometry, stickerMaterials[cfg.idx]);
-              sticker.position.set(...cfg.pos);
-              sticker.rotation.set(...cfg.rot);
-              cubieMesh.add(sticker);
-            }
-          });
+          const mesh = new THREE.Mesh(geometry, materials);
+          mesh.position.set(x, y, z);
+          mesh.userData.initPos = new THREE.Vector3(x, y, z);
+          mesh.userData.initQuat = mesh.quaternion.clone();
+          mesh.userData.faceColors = [
+            x === 1 ? 0 : null,
+            x === -1 ? 1 : null,
+            y === 1 ? 2 : null,
+            y === -1 ? 3 : null,
+            z === 1 ? 4 : null,
+            z === -1 ? 5 : null
+          ];
 
-          rubikGroup.add(cubieMesh);
-          cubies.push(cubieMesh);
+          rubikGroup.add(mesh);
+          cubies.push(mesh);
         }
       }
     }
@@ -272,12 +259,16 @@
     let isUndoing = false;
 
     let scrambleSteps = 20;
-    let rotateSpeed = 0.25;
+    let rotateSpeed = 0.28;
 
     let gameState = 'IDLE';
     let moveCount = 0;
     let startTime = 0;
     let timerInterval = null;
+
+    const timerEl = document.getElementById('timer');
+    const movesEl = document.getElementById('moves');
+    const statusEl = document.getElementById('status');
 
     function formatTime(ms) {
       const minutes = Math.floor(ms / 60000);
@@ -287,15 +278,15 @@
     }
 
     function updateHUD() {
-      document.getElementById('moves').textContent = `Moves: ${moveCount}`;
+      movesEl.textContent = `Moves: ${moveCount}`;
     }
 
     function startTimer() {
       if (timerInterval !== null) return;
       startTime = performance.now();
       timerInterval = setInterval(() => {
-        document.getElementById('timer').textContent = formatTime(performance.now() - startTime);
-      }, 30);
+        timerEl.textContent = formatTime(performance.now() - startTime);
+      }, 45);
     }
 
     function stopTimer() {
@@ -309,8 +300,8 @@
       stopTimer();
       gameState = 'IDLE';
       moveCount = 0;
-      document.getElementById('timer').textContent = '00:00.00';
-      document.getElementById('status').textContent = '';
+      timerEl.textContent = '00:00.00';
+      statusEl.textContent = '';
       updateHUD();
     }
 
@@ -322,28 +313,29 @@
       }
     }
 
-    function checkSolved() {
-      const normals = [
-        new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
-        new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
-        new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
-      ];
-      const localDirs = [
-        new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
-        new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
-        new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
-      ];
+    const checkNormals = [
+      new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
+      new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
+      new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
+    ];
+    const localDirs = [
+      new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
+      new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
+      new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
+    ];
+    const tmpDir = new THREE.Vector3();
 
-      for (const n of normals) {
+    function checkSolved() {
+      for (const n of checkNormals) {
         let faceColor = null;
         for (const c of cubies) {
           if (Math.round(c.position.dot(n)) === 1) {
             for (let i = 0; i < 6; i++) {
-              const worldDir = localDirs[i].clone().applyQuaternion(c.quaternion).round();
-              if (worldDir.equals(n)) {
-                const hex = c.userData.faceColors[i];
-                if (faceColor === null) faceColor = hex;
-                else if (faceColor !== hex) return false;
+              tmpDir.copy(localDirs[i]).applyQuaternion(c.quaternion).round();
+              if (tmpDir.equals(n)) {
+                const colorIdx = c.userData.faceColors[i];
+                if (faceColor === null) faceColor = colorIdx;
+                else if (faceColor !== colorIdx) return false;
               }
             }
           }
@@ -363,33 +355,16 @@
       if (isAnimating || isScrambling || scrambleQueue.length > 0) return;
       getMouseNDC(e);
       raycaster.setFromCamera(mouse, camera);
-      const intersects = raycaster.intersectObjects(cubies, true);
+      const intersects = raycaster.intersectObjects(cubies);
 
       if (intersects.length > 0) {
         controls.enabled = false;
         isDragging = true;
         startMouse.set(e.clientX, e.clientY);
-
-        let hitObj = intersects[0].object;
-        while (hitObj.parent && hitObj.parent !== rubikGroup) {
-          hitObj = hitObj.parent;
-        }
-        selectedCubie = hitObj;
+        selectedCubie = intersects[0].object;
         intersectPoint = intersects[0].point.clone();
-
-        const worldNormal = intersects[0].face.normal.clone()
-          .transformDirection(intersects[0].object.matrixWorld);
-        const absX = Math.abs(worldNormal.x);
-        const absY = Math.abs(worldNormal.y);
-        const absZ = Math.abs(worldNormal.z);
-
-        if (absX >= absY && absX >= absZ) {
-          intersectNormal = new THREE.Vector3(Math.sign(worldNormal.x), 0, 0);
-        } else if (absY >= absX && absY >= absZ) {
-          intersectNormal = new THREE.Vector3(0, Math.sign(worldNormal.y), 0);
-        } else {
-          intersectNormal = new THREE.Vector3(0, 0, Math.sign(worldNormal.z));
-        }
+        intersectNormal = intersects[0].face.normal.clone()
+          .transformDirection(selectedCubie.matrixWorld).round();
       }
     });
 
@@ -640,19 +615,19 @@
             } else {
               isScrambling = false;
               gameState = 'READY';
-              document.getElementById('status').textContent = 'SẴN SÀNG';
+              statusEl.textContent = 'SẴN SÀNG';
               controls.enabled = true;
             }
           } else {
             if (gameState === 'SOLVING') {
-              document.getElementById('status').textContent = '';
+              statusEl.textContent = '';
               moveCount++;
               updateHUD();
 
               if (checkSolved()) {
                 stopTimer();
                 gameState = 'IDLE';
-                document.getElementById('status').textContent = 'HOÀN THÀNH!';
+                statusEl.textContent = 'HOÀN THÀNH!';
               }
             }
             controls.enabled = true;
