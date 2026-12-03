@@ -146,11 +146,10 @@
     renderer.toneMappingExposure = 1.15;
     document.body.appendChild(renderer.domElement);
 
-    // Ánh sáng môi trường + 3 nguồn sáng tạo độ bóng nhựa và khối nổi 3D
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x222630, 0.45);
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x222630, 0.5);
     hemiLight.position.set(0, 10, 0);
     scene.add(hemiLight);
 
@@ -158,7 +157,7 @@
     keyLight.position.set(7, 11, 9);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xa5c8ff, 0.5);
+    const rimLight = new THREE.DirectionalLight(0xa5c8ff, 0.55);
     rimLight.position.set(-8, -6, -7);
     scene.add(rimLight);
 
@@ -200,7 +199,7 @@
       shape.absarc(half, -half, radius, Math.PI * 1.5, Math.PI * 2, false);
 
       const geom = new THREE.ExtrudeGeometry(shape, {
-        depth: 0.014,
+        depth: 0.016,
         bevelEnabled: true,
         bevelSegments: 2,
         steps: 1,
@@ -218,7 +217,7 @@
 
     // +X (Đỏ), -X (Cam), +Y (Trắng), -Y (Vàng), +Z (Xanh lá), -Z (Xanh dương)
     const palette = [0xc91a38, 0xff5e0e, 0xf5f7fa, 0xffd500, 0x00a84f, 0x0052cc];
-    const bodyGeometry = createRoundedBoxGeometry(0.955, 0.065, 3);
+    const bodyGeometry = createRoundedBoxGeometry(0.95, 0.065, 3);
     const bodyMaterial = new THREE.MeshStandardMaterial({
       color: 0x15171c,
       roughness: 0.42,
@@ -229,16 +228,18 @@
     const stickerMaterials = palette.map(hex => new THREE.MeshStandardMaterial({
       color: hex,
       roughness: 0.22,
-      metalness: 0.04
+      metalness: 0.04,
+      side: THREE.DoubleSide
     }));
 
+    const stickerOffset = 0.483;
     const faceConfigs = [
-      { idx: 0, pos: [0.478, 0, 0], rot: [0, Math.PI / 2, 0] },
-      { idx: 1, pos: [-0.478, 0, 0], rot: [0, -Math.PI / 2, 0] },
-      { idx: 2, pos: [0, 0.478, 0], rot: [-Math.PI / 2, 0, 0] },
-      { idx: 3, pos: [0, -0.478, 0], rot: [Math.PI / 2, 0, 0] },
-      { idx: 4, pos: [0, 0, 0.478], rot: [0, 0, 0] },
-      { idx: 5, pos: [0, 0, -0.478], rot: [0, Math.PI, 0] }
+      { idx: 0, pos: [stickerOffset, 0, 0], rot: [0, Math.PI / 2, 0] },
+      { idx: 1, pos: [-stickerOffset, 0, 0], rot: [0, -Math.PI / 2, 0] },
+      { idx: 2, pos: [0, stickerOffset, 0], rot: [-Math.PI / 2, 0, 0] },
+      { idx: 3, pos: [0, -stickerOffset, 0], rot: [Math.PI / 2, 0, 0] },
+      { idx: 4, pos: [0, 0, stickerOffset], rot: [0, 0, 0] },
+      { idx: 5, pos: [0, 0, -stickerOffset], rot: [0, Math.PI, 0] }
     ];
 
     for (let x = -1; x <= 1; x++) {
