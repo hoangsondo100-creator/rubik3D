@@ -104,7 +104,7 @@
       min-height: 40px;
     }
     #scramble-text {
-      font-size: 20px;
+      font-size: 14px;
       font-weight: bold;
       letter-spacing: 0.6px;
       color: #fef08a;
@@ -238,7 +238,7 @@
       line-height: 1.35;
     }
 
-    /* Cụm Steps & Speed đặt dưới bên phải */
+    /* Cụm Cube, Steps & Speed đặt dưới bên phải */
     #bottom-right-stack {
       position: fixed;
       bottom: 16px;
@@ -369,7 +369,7 @@
   <div id="hud">
     <div id="timer">00:00.00</div>
     <div id="moves">Moves: 0</div>
-    <div id="best">Best: --:--.-- | --m</div>
+    <div id="best">Best (3×3): --:--.-- | --m</div>
     <div id="status"></div>
   </div>
 
@@ -398,12 +398,18 @@
         <input id="alg-input" type="text" placeholder="VD: R U R' U'" autocomplete="off" spellcheck="false">
         <button id="btn-apply-alg" type="button">Áp dụng</button>
       </div>
-      <div class="alg-note">Hỗ trợ R, L, U, D, F, B (kèm ' ngược chiều, 2 xoay 180°).</div>
+      <div class="alg-note" id="alg-note">Hỗ trợ R, L, U, D, F, B (kèm ' ngược chiều, 2 xoay 180°).</div>
     </div>
   </aside>
 
   <div id="bottom-right-stack">
     <div id="options-row">
+      <div class="ctrl-group" id="cube-size-group">
+        <span class="ctrl-label">Cube:</span>
+        <button class="seg-btn" data-size="2" type="button">2×2</button>
+        <button class="seg-btn active" data-size="3" type="button">3×3</button>
+      </div>
+
       <div class="ctrl-group" id="scramble-steps-group">
         <span class="ctrl-label">Steps:</span>
         <button class="seg-btn" data-steps="10" type="button">10</button>
@@ -421,7 +427,7 @@
 
     <div id="net-box">
       <div id="net-header">
-        <span id="net-title">Scramble 2D</span>
+        <span id="net-title">Scramble 2D (3×3)</span>
         <button id="btn-toggle-net" type="button" title="Ẩn / Hiện lưới 2D">×</button>
       </div>
       <div id="net-content">
@@ -544,7 +550,8 @@
       return tex;
     }
 
-    const cubies = [];
+    let cubeSize = 3; // 2 hoặc 3
+    let cubies = [];
     const rubikGroup = new THREE.Group();
     scene.add(rubikGroup);
 
@@ -559,49 +566,93 @@
       map: createStickerTexture(hex, faceLabels[i])
     }));
     const innerMaterial = new THREE.MeshLambertMaterial({ color: 0x14161b });
-    const geometry = new THREE.BoxGeometry(0.96, 0.96, 0.96);
+    const cubieGeometry = new THREE.BoxGeometry(0.96, 0.96, 0.96);
 
-    for (let x = -1; x <= 1; x++) {
-      for (let y = -1; y <= 1; y++) {
-        for (let z = -1; z <= 1; z++) {
-          const isCenterPiece = (Math.abs(x) + Math.abs(y) + Math.abs(z)) === 1;
-          const pool = isCenterPiece ? centerFaceMaterials : normalFaceMaterials;
+    // Tọa độ tầng theo kích thước:
+    // 3x3: [-1, 0, 1] (spacing = 1)
+    // 2x2: [-0.5, 0.5] (spacing = 1 -> layerCoord * 2 cho số nguyên lẻ -1, 1)
+    function getGridCoords(size) {
+      return size === 2 ? [-0.5, 0.5] : [-1, 0, 1];
+    }
 
-          const materials = [
-            x === 1 ? pool[0] : innerMaterial,
-            x === -1 ? pool[1] : innerMaterial,
-            y === 1 ? pool[2] : innerMaterial,
-            y === -1 ? pool[3] : innerMaterial,
-            z === 1 ? pool[4] : innerMaterial,
-            z === -1 ? pool[5] : innerMaterial
-          ];
+    function snapCoord(val) {
+      if (cubeSize === 2) {
+        return Math.round(val * 2) / 2;
+      }
+      return Math.round(val);
+    }
 
-          const mesh = new THREE.Mesh(geometry, materials);
-          mesh.position.set(x, y, z);
-          mesh.userData.initPos = new THREE.Vector3(x, y, z);
-          mesh.userData.initQuat = mesh.quaternion.clone();
-          mesh.userData.faceColors = [
-            x === 1 ? 0 : null,
-            x === -1 ? 1 : null,
-            y === 1 ? 2 : null,
-            y === -1 ? 3 : null,
-            z === 1 ? 4 : null,
-            z === -1 ? 5 : null
-          ];
+    function isSameLayer(a, b) {
+      return Math.abs(a - b) < 0.05;
+    }
 
-          rubikGroup.add(mesh);
-          cubies.push(mesh);
+    function buildCubeMesh(size) {
+      cubies.forEach(c => {
+        if (c.parent) c.parent.remove(c);
+      });
+      cubies = [];
+      rubikGroup.clear();
+
+      const coords = getGridCoords(size);
+      const maxEdge = size === 2 ? 0.5 : 1;
+      const scale = size === 2 ? 1.24 : 1;
+      rubikGroup.scale.set(scale, scale, scale);
+
+      for (const x of coords) {
+        for (const y of coords) {
+          for (const z of coords) {
+            const isCenterPiece = size === 3 && (Math.abs(x) + Math.abs(y) + Math.abs(z)) === 1;
+            const pool = isCenterPiece ? centerFaceMaterials : normalFaceMaterials;
+
+            const isPosX = isSameLayer(x, maxEdge);
+            const isNegX = isSameLayer(x, -maxEdge);
+            const isPosY = isSameLayer(y, maxEdge);
+            const isNegY = isSameLayer(y, -maxEdge);
+            const isPosZ = isSameLayer(z, maxEdge);
+            const isNegZ = isSameLayer(z, -maxEdge);
+
+            const materials = [
+              isPosX ? pool[0] : innerMaterial,
+              isNegX ? pool[1] : innerMaterial,
+              isPosY ? pool[2] : innerMaterial,
+              isNegY ? pool[3] : innerMaterial,
+              isPosZ ? pool[4] : innerMaterial,
+              isNegZ ? pool[5] : innerMaterial
+            ];
+
+            const mesh = new THREE.Mesh(cubieGeometry, materials);
+            mesh.position.set(x, y, z);
+            mesh.userData.initPos = new THREE.Vector3(x, y, z);
+            mesh.userData.initQuat = mesh.quaternion.clone();
+            mesh.userData.faceColors = [
+              isPosX ? 0 : null,
+              isNegX ? 1 : null,
+              isPosY ? 2 : null,
+              isNegY ? 3 : null,
+              isPosZ ? 4 : null,
+              isNegZ ? 5 : null
+            ];
+
+            rubikGroup.add(mesh);
+            cubies.push(mesh);
+          }
         }
       }
     }
 
-    // 3. BẢN ĐỒ LƯỚI 6 MẶT 2D (DRAW SCRAMBLE)
+    // 3. BẢN ĐỒ LƯỚI 6 MẶT 2D (DRAW SCRAMBLE 2x2 & 3x3)
     const netCanvas = document.getElementById('net-canvas');
     const netCtx = netCanvas.getContext('2d');
+    const netTitleEl = document.getElementById('net-title');
     const netContentEl = document.getElementById('net-content');
     const btnToggleNetEl = document.getElementById('btn-toggle-net');
     let isNetVisible = true;
 
+    const checkNormals = [
+      new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
+      new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
+      new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
+    ];
     const localDirs = [
       new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
       new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
@@ -609,7 +660,6 @@
     ];
     const tmpDir = new THREE.Vector3();
     const tmpWorldQuat = new THREE.Quaternion();
-    const tmpWorldPos = new THREE.Vector3();
     const tmpTargetPos = new THREE.Vector3();
 
     const NET_FACES = {
@@ -617,58 +667,58 @@
         normal: new THREE.Vector3(0, 1, 0),
         rightVec: new THREE.Vector3(1, 0, 0),
         downVec: new THREE.Vector3(0, 0, 1),
-        gx: 3, gy: 0
+        gx: 1, gy: 0
       },
       L: {
         normal: new THREE.Vector3(-1, 0, 0),
         rightVec: new THREE.Vector3(0, 0, 1),
         downVec: new THREE.Vector3(0, -1, 0),
-        gx: 0, gy: 3
+        gx: 0, gy: 1
       },
       F: {
         normal: new THREE.Vector3(0, 0, 1),
         rightVec: new THREE.Vector3(1, 0, 0),
         downVec: new THREE.Vector3(0, -1, 0),
-        gx: 3, gy: 3
+        gx: 1, gy: 1
       },
       R: {
         normal: new THREE.Vector3(1, 0, 0),
         rightVec: new THREE.Vector3(0, 0, -1),
         downVec: new THREE.Vector3(0, -1, 0),
-        gx: 6, gy: 3
+        gx: 2, gy: 1
       },
       B: {
         normal: new THREE.Vector3(0, 0, -1),
         rightVec: new THREE.Vector3(-1, 0, 0),
         downVec: new THREE.Vector3(0, -1, 0),
-        gx: 9, gy: 3
+        gx: 3, gy: 1
       },
       D: {
         normal: new THREE.Vector3(0, -1, 0),
         rightVec: new THREE.Vector3(1, 0, 0),
         downVec: new THREE.Vector3(0, 0, -1),
-        gx: 3, gy: 6
+        gx: 1, gy: 2
       }
     };
 
     function getStickerColorAt(faceSpec, col, row) {
+      const maxEdge = cubeSize === 2 ? 0.5 : 1;
+      const offsetCol = col - (cubeSize - 1) / 2;
+      const offsetRow = row - (cubeSize - 1) / 2;
+
       tmpTargetPos
         .copy(faceSpec.normal)
-        .addScaledVector(faceSpec.rightVec, col - 1)
-        .addScaledVector(faceSpec.downVec, row - 1);
-
-      const tx = Math.round(tmpTargetPos.x);
-      const ty = Math.round(tmpTargetPos.y);
-      const tz = Math.round(tmpTargetPos.z);
+        .multiplyScalar(maxEdge)
+        .addScaledVector(faceSpec.rightVec, offsetCol)
+        .addScaledVector(faceSpec.downVec, offsetRow);
 
       for (const c of cubies) {
-        c.getWorldPosition(tmpWorldPos);
         if (
-          Math.round(tmpWorldPos.x) === tx &&
-          Math.round(tmpWorldPos.y) === ty &&
-          Math.round(tmpWorldPos.z) === tz
+          isSameLayer(c.position.x, tmpTargetPos.x) &&
+          isSameLayer(c.position.y, tmpTargetPos.y) &&
+          isSameLayer(c.position.z, tmpTargetPos.z)
         ) {
-          c.getWorldQuaternion(tmpWorldQuat);
+          tmpWorldQuat.copy(c.quaternion);
           for (let i = 0; i < 6; i++) {
             tmpDir.copy(localDirs[i]).applyQuaternion(tmpWorldQuat).round();
             if (tmpDir.equals(faceSpec.normal)) {
@@ -684,15 +734,19 @@
     function render2DNet() {
       if (!isNetVisible) return;
       netCtx.clearRect(0, 0, netCanvas.width, netCanvas.height);
-      const cell = 14;
+      const cell = Math.floor(Math.min(netCanvas.width / (4 * cubeSize), netCanvas.height / (3 * cubeSize)));
+      const totalW = 4 * cubeSize * cell;
+      const totalH = 3 * cubeSize * cell;
+      const startX = Math.floor((netCanvas.width - totalW) / 2);
+      const startY = Math.floor((netCanvas.height - totalH) / 2);
 
       Object.values(NET_FACES).forEach(spec => {
-        for (let row = 0; row < 3; row++) {
-          for (let col = 0; col < 3; col++) {
+        for (let row = 0; row < cubeSize; row++) {
+          for (let col = 0; col < cubeSize; col++) {
             const hex = getStickerColorAt(spec, col, row);
 
-            const px = (spec.gx + col) * cell;
-            const py = (spec.gy + row) * cell;
+            const px = startX + (spec.gx * cubeSize + col) * cell;
+            const py = startY + (spec.gy * cubeSize + row) * cell;
 
             netCtx.fillStyle = hex;
             netCtx.fillRect(px + 1, py + 1, cell - 2, cell - 2);
@@ -749,8 +803,8 @@
     let startTime = 0;
     let timerInterval = null;
 
-    const BEST_STORAGE_KEY = 'rubik3d_hoang_son_best_v2';
-    let bestRecord = loadBestRecord();
+    const BEST_STORAGE_KEY = 'rubik3d_hoang_son_best_v3';
+    let bestRecords = loadBestRecords();
 
     const timerEl = document.getElementById('timer');
     const movesEl = document.getElementById('moves');
@@ -760,15 +814,21 @@
     const moveLogEl = document.getElementById('move-log');
     const logCountEl = document.getElementById('log-count');
     const algInputEl = document.getElementById('alg-input');
+    const algNoteEl = document.getElementById('alg-note');
 
     const FACE_SPEC = {
-      R: { axis: 'x', layer: 1, cw: -1 },
-      L: { axis: 'x', layer: -1, cw: 1 },
-      U: { axis: 'y', layer: 1, cw: -1 },
-      D: { axis: 'y', layer: -1, cw: 1 },
-      F: { axis: 'z', layer: 1, cw: -1 },
-      B: { axis: 'z', layer: -1, cw: 1 }
+      R: { axis: 'x', sign: 1, cw: -1 },
+      L: { axis: 'x', sign: -1, cw: 1 },
+      U: { axis: 'y', sign: 1, cw: -1 },
+      D: { axis: 'y', sign: -1, cw: 1 },
+      F: { axis: 'z', sign: 1, cw: -1 },
+      B: { axis: 'z', sign: -1, cw: 1 }
     };
+
+    function getFaceLayerCoord(faceSign) {
+      const maxEdge = cubeSize === 2 ? 0.5 : 1;
+      return faceSign * maxEdge;
+    }
 
     function setCameraLocked(locked) {
       controls.enabled = !locked;
@@ -787,44 +847,59 @@
       return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(centis).padStart(2, '0')}`;
     }
 
-    function loadBestRecord() {
+    function loadBestRecords() {
       try {
         const raw = localStorage.getItem(BEST_STORAGE_KEY);
-        if (!raw) return { timeMs: null, moves: null };
+        if (!raw) {
+          return {
+            2: { timeMs: null, moves: null },
+            3: { timeMs: null, moves: null }
+          };
+        }
         const parsed = JSON.parse(raw);
+        const norm = (entry) => ({
+          timeMs: entry && typeof entry.timeMs === 'number' && entry.timeMs > 0 ? entry.timeMs : null,
+          moves: entry && typeof entry.moves === 'number' && entry.moves > 0 ? entry.moves : null
+        });
         return {
-          timeMs: typeof parsed.timeMs === 'number' && parsed.timeMs > 0 ? parsed.timeMs : null,
-          moves: typeof parsed.moves === 'number' && parsed.moves > 0 ? parsed.moves : null
+          2: norm(parsed[2]),
+          3: norm(parsed[3])
         };
       } catch (err) {
-        return { timeMs: null, moves: null };
+        return {
+          2: { timeMs: null, moves: null },
+          3: { timeMs: null, moves: null }
+        };
       }
     }
 
-    function saveBestRecord() {
+    function saveBestRecords() {
       try {
-        localStorage.setItem(BEST_STORAGE_KEY, JSON.stringify(bestRecord));
+        localStorage.setItem(BEST_STORAGE_KEY, JSON.stringify(bestRecords));
       } catch (err) {}
     }
 
     function updateBestHUD() {
-      const timeText = bestRecord.timeMs !== null ? formatTime(bestRecord.timeMs) : '--:--.--';
-      const movesText = bestRecord.moves !== null ? `${bestRecord.moves}m` : '--m';
-      bestEl.textContent = `Best: ${timeText} | ${movesText}`;
+      const rec = bestRecords[cubeSize];
+      const timeText = rec.timeMs !== null ? formatTime(rec.timeMs) : '--:--.--';
+      const movesText = rec.moves !== null ? `${rec.moves}m` : '--m';
+      const label = cubeSize === 2 ? '2×2' : '3×3';
+      bestEl.textContent = `Best (${label}): ${timeText} | ${movesText}`;
     }
 
     function recordSolveIfBest(elapsedMs, moves) {
+      const rec = bestRecords[cubeSize];
       let updated = false;
-      if (bestRecord.timeMs === null || elapsedMs < bestRecord.timeMs) {
-        bestRecord.timeMs = elapsedMs;
+      if (rec.timeMs === null || elapsedMs < rec.timeMs) {
+        rec.timeMs = elapsedMs;
         updated = true;
       }
-      if (bestRecord.moves === null || moves < bestRecord.moves) {
-        bestRecord.moves = moves;
+      if (rec.moves === null || moves < rec.moves) {
+        rec.moves = moves;
         updated = true;
       }
       if (updated) {
-        saveBestRecord();
+        saveBestRecords();
         updateBestHUD();
       }
       return updated;
@@ -876,29 +951,21 @@
       }
     }
 
+    // Kiểm tra đồng màu cả 6 mặt (chuẩn cho cả 2x2 không tâm cố định lẫn 3x3)
     function checkSolved() {
-      for (const c of cubies) {
-        c.getWorldPosition(tmpWorldPos);
-        const rx = Math.round(tmpWorldPos.x);
-        const ry = Math.round(tmpWorldPos.y);
-        const rz = Math.round(tmpWorldPos.z);
-
-        const ix = Math.round(c.userData.initPos.x);
-        const iy = Math.round(c.userData.initPos.y);
-        const iz = Math.round(c.userData.initPos.z);
-
-        if (rx !== ix || ry !== iy || rz !== iz) {
-          return false;
-        }
-
-        c.getWorldQuaternion(tmpWorldQuat);
-        for (let i = 0; i < 6; i++) {
-          const expectedColor = c.userData.faceColors[i];
-          if (expectedColor === null) continue;
-
-          tmpDir.copy(localDirs[i]).applyQuaternion(tmpWorldQuat).round();
-          if (!tmpDir.equals(localDirs[i])) {
-            return false;
+      const maxEdge = cubeSize === 2 ? 0.5 : 1;
+      for (const n of checkNormals) {
+        let faceColor = null;
+        for (const c of cubies) {
+          if (isSameLayer(c.position.dot(n), maxEdge)) {
+            for (let i = 0; i < 6; i++) {
+              tmpDir.copy(localDirs[i]).applyQuaternion(c.quaternion).round();
+              if (tmpDir.equals(n)) {
+                const colorIdx = c.userData.faceColors[i];
+                if (faceColor === null) faceColor = colorIdx;
+                else if (faceColor !== colorIdx) return false;
+              }
+            }
           }
         }
       }
@@ -1021,12 +1088,13 @@
     function startLayerRotation(layerCoord, label = '') {
       isAnimating = true;
       currentAngle = 0;
+      pivot.scale.copy(rubikGroup.scale);
       pivot.rotation.set(0, 0, 0);
       pivot.updateMatrixWorld();
       setCameraLocked(true);
 
-      const roundedCoord = Math.round(layerCoord);
-      activeCubies = cubies.filter(c => Math.round(c.position[rotationAxis]) === roundedCoord);
+      const snapped = snapCoord(layerCoord);
+      activeCubies = cubies.filter(c => isSameLayer(c.position[rotationAxis], snapped));
       activeCubies.forEach(c => pivot.attach(c));
       pivot.userData.currentLabel = label;
     }
@@ -1057,12 +1125,14 @@
       isScrambling = true;
       isQueueRunning = true;
 
-      const faces = ['R', 'L', 'U', 'D', 'F', 'B'];
+      // 2x2 chuẩn WCA chỉ xoay 3 mặt R, U, F (tránh xoay dư làm trùng trạng thái)
+      const faces = cubeSize === 2 ? ['R', 'U', 'F'] : ['R', 'L', 'U', 'D', 'F', 'B'];
+      const effectiveMoves = cubeSize === 2 ? Math.min(moves, 11) : moves;
       const mods = ['', "'", '2'];
       const tokens = [];
       let prevAxis = null;
 
-      for (let i = 0; i < moves; i++) {
+      for (let i = 0; i < effectiveMoves; i++) {
         let f = faces[Math.floor(Math.random() * faces.length)];
         while (FACE_SPEC[f].axis === prevAxis) {
           f = faces[Math.floor(Math.random() * faces.length)];
@@ -1078,7 +1148,7 @@
         for (let k = 0; k < count; k++) {
           moveQueue.push({
             axis: spec.axis,
-            layer: spec.layer,
+            layer: getFaceLayerCoord(spec.sign),
             angle: dir * (Math.PI / 2),
             label: `${f}${mod}`
           });
@@ -1117,6 +1187,7 @@
         const suffix = match[2] || '';
 
         if (face === 'M') {
+          if (cubeSize === 2) return null;
           const dir = suffix === "'" ? 1 : -1;
           const quarter = dir * (Math.PI / 2);
           const count = suffix === '2' ? 2 : 1;
@@ -1131,7 +1202,12 @@
         const quarter = dir * (Math.PI / 2);
         const count = suffix === '2' ? 2 : 1;
         for (let k = 0; k < count; k++) {
-          steps.push({ axis: spec.axis, layer: spec.layer, angle: quarter, label: tok });
+          steps.push({
+            axis: spec.axis,
+            layer: getFaceLayerCoord(spec.sign),
+            angle: quarter,
+            label: tok
+          });
         }
       }
       return steps;
@@ -1141,7 +1217,9 @@
       if (isAnimating || isQueueRunning || moveQueue.length > 0) return;
       const steps = parseAlgorithm(algInputEl.value);
       if (!steps) {
-        statusEl.textContent = 'Thuật toán chưa đúng!';
+        statusEl.textContent = cubeSize === 2
+          ? '2×2 không có bước M hoặc sai cú pháp!'
+          : 'Thuật toán chưa đúng!';
         return;
       }
       statusEl.textContent = '';
@@ -1189,6 +1267,45 @@
       render2DNet();
       setCameraLocked(false);
     }
+
+    function switchCubeSize(newSize) {
+      if (cubeSize === newSize && cubies.length > 0) return;
+      cubeSize = newSize;
+      moveQueue = [];
+      isQueueRunning = false;
+      isScrambling = false;
+      moveHistory = [];
+      isUndoing = false;
+      isAnimating = false;
+      isLayerMode = false;
+      isDragging = false;
+      currentAngle = 0;
+      targetAngle = 0;
+      pivot.rotation.set(0, 0, 0);
+      pivot.updateMatrixWorld();
+
+      buildCubeMesh(cubeSize);
+      lastScrambleNotation = '';
+      scrambleTextEl.textContent = 'Nhấn Xáo trộn (Space) để tạo dãy công thức';
+      netTitleEl.textContent = cubeSize === 2 ? 'Scramble 2D (2×2)' : 'Scramble 2D (3×3)';
+      algNoteEl.textContent = cubeSize === 2
+        ? "Hỗ trợ R, L, U, D, F, B (kèm ' ngược chiều, 2 xoay 180°)."
+        : "Hỗ trợ R, L, U, D, F, B, M (kèm ' ngược chiều, 2 xoay 180°).";
+
+      resetStats();
+      updateBestHUD();
+      render2DNet();
+      setCameraLocked(false);
+    }
+
+    document.querySelectorAll('#cube-size-group .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#cube-size-group .seg-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        switchCubeSize(Number(btn.dataset.size));
+        btn.blur();
+      });
+    });
 
     document.querySelectorAll('#scramble-steps-group .seg-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -1295,15 +1412,15 @@
           activeCubies.forEach(c => {
             rubikGroup.attach(c);
             c.position.set(
-              Math.round(c.position.x),
-              Math.round(c.position.y),
-              Math.round(c.position.z)
+              snapCoord(c.position.x),
+              snapCoord(c.position.y),
+              snapCoord(c.position.z)
             );
             c.updateMatrixWorld();
           });
 
-          const roundedLayer = activeCubies.length > 0
-            ? Math.round(activeCubies[0].position[completedAxis])
+          const snappedLayer = activeCubies.length > 0
+            ? snapCoord(activeCubies[0].position[completedAxis])
             : 0;
 
           pivot.rotation.set(0, 0, 0);
@@ -1319,7 +1436,7 @@
           if (!wasScrambling && !isUndoing) {
             moveHistory.push({
               axis: completedAxis,
-              layer: roundedLayer,
+              layer: snappedLayer,
               angle: completedAngle
             });
             if (completedLabel) {
@@ -1370,6 +1487,7 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
+    buildCubeMesh(cubeSize);
     updateBestHUD();
     updateMoveLogUI();
     render2DNet();
