@@ -2,22 +2,32 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Rubik 3D - Hoàng Sơn</title>
   <style>
     * {
       box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
     }
-    body {
+    html, body {
       margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
       overflow: hidden;
+      touch-action: none;
+      overscroll-behavior: none;
       background: radial-gradient(circle at 42% 48%, #242832 0%, #121419 100%);
       font-family: monospace;
       color: rgba(255, 255, 255, 0.9);
+      user-select: none;
+      -webkit-user-select: none;
     }
     canvas {
       display: block;
       position: relative;
       z-index: 2;
+      touch-action: none;
     }
 
     /* Bong bóng nhẹ ở nền */
@@ -48,7 +58,7 @@
       12% { opacity: 0.7; }
       88% { opacity: 0.6; }
       100% {
-        transform: translate3d(var(--drift, 20px), calc(-100vh - 140px), 0) scale(1.04);
+        transform: translate3d(var(--drift, 20px), calc(-100dvh - 140px), 0) scale(1.04);
         opacity: 0;
       }
     }
@@ -65,7 +75,6 @@
       font-size: 14px;
       line-height: 1.55;
       pointer-events: none;
-      user-select: none;
       z-index: 10;
     }
     #timer {
@@ -197,6 +206,7 @@
       line-height: 1.45;
       color: rgba(255, 255, 255, 0.62);
       word-break: break-word;
+      touch-action: pan-y;
     }
     .alg-row {
       display: flex;
@@ -213,6 +223,8 @@
       font-family: monospace;
       font-size: 12px;
       outline: none;
+      user-select: text;
+      -webkit-user-select: text;
     }
     #alg-input:focus {
       border-color: #facc15;
@@ -264,7 +276,6 @@
       border-radius: 8px;
       padding: 4px 6px;
       font-size: 12px;
-      user-select: none;
     }
     .ctrl-label {
       opacity: 0.78;
@@ -296,7 +307,6 @@
       border: 1px solid rgba(255, 255, 255, 0.13);
       border-radius: 10px;
       padding: 8px 10px;
-      user-select: none;
     }
     #net-header {
       display: flex;
@@ -345,10 +355,10 @@
       color: rgba(255, 255, 255, 0.48);
       font-size: 12px;
       pointer-events: none;
-      user-select: none;
       z-index: 10;
     }
 
+    /* Tablet / màn hình trung bình */
     @media (max-width: 1180px) {
       #scramble-bar {
         top: 116px;
@@ -359,6 +369,97 @@
     @media (max-width: 980px) {
       #scramble-bar {
         right: 18px;
+      }
+    }
+
+    /* Tối ưu riêng cho điện thoại Android (màn hình dọc) */
+    @media (max-width: 768px) {
+      #hud {
+        top: 10px;
+        left: 10px;
+        padding: 7px 10px;
+        font-size: 12px;
+        line-height: 1.35;
+      }
+      #timer {
+        font-size: 16px;
+      }
+      #best {
+        font-size: 10px;
+      }
+      #status {
+        font-size: 11px;
+      }
+
+      #net-box {
+        position: fixed;
+        top: 10px;
+        right: 10px;
+        padding: 5px 7px;
+      }
+      #net-canvas {
+        width: 112px;
+        height: 84px;
+      }
+      #net-caption {
+        display: none;
+      }
+
+      #scramble-bar {
+        top: 94px;
+        left: 10px;
+        right: 10px;
+        padding: 6px 8px;
+        min-height: 32px;
+      }
+      #scramble-text {
+        font-size: 11px;
+        line-height: 1.25;
+      }
+
+      #bottom-right-stack {
+        bottom: 128px;
+        right: 10px;
+        left: 10px;
+        align-items: center;
+      }
+      #options-row {
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 4px;
+      }
+      .ctrl-group {
+        padding: 3px 5px;
+        font-size: 10px;
+      }
+      .seg-btn {
+        padding: 3px 5px;
+        font-size: 10px;
+      }
+
+      #side-panel {
+        top: auto;
+        bottom: 10px;
+        left: 10px;
+        right: 10px;
+        width: auto;
+        padding: 8px;
+        gap: 6px;
+      }
+      .section-box {
+        display: none;
+      }
+      .primary-btn {
+        padding: 8px;
+        font-size: 12px;
+      }
+      .panel-btn {
+        padding: 7px 4px;
+        font-size: 11px;
+      }
+      #hint {
+        display: none;
       }
     }
   </style>
@@ -374,7 +475,7 @@
   </div>
 
   <div id="scramble-bar">
-    <div id="scramble-text">Nhấn Xáo trộn (Space) để tạo dãy công thức</div>
+    <div id="scramble-text">Nhấn Xáo trộn để tạo dãy công thức</div>
     <button id="btn-replay-scramble" type="button">Chạy lại</button>
   </div>
 
@@ -398,7 +499,7 @@
         <input id="alg-input" type="text" placeholder="VD: R U R' U'" autocomplete="off" spellcheck="false">
         <button id="btn-apply-alg" type="button">Áp dụng</button>
       </div>
-      <div class="alg-note" id="alg-note">Hỗ trợ R, L, U, D, F, B (kèm ' ngược chiều, 2 xoay 180°).</div>
+      <div class="alg-note" id="alg-note">Hỗ trợ R, L, U, D, F, B, M (kèm ' ngược chiều, 2 xoay 180°).</div>
     </div>
   </aside>
 
@@ -446,7 +547,7 @@
     // Bong bóng nhẹ ở nền
     (function initBubbles() {
       const container = document.getElementById('bubbles');
-      const count = 10;
+      const count = window.innerWidth <= 768 ? 6 : 10;
       for (let i = 0; i < count; i++) {
         const b = document.createElement('span');
         b.className = 'bubble';
@@ -469,7 +570,9 @@
     // 1. KHÔNG GIAN 3D TỐI ƯU HIỆU NĂNG
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-    const defaultCamPos = new THREE.Vector3(5.6, 2.2, 6.6);
+    const defaultCamPos = window.innerWidth <= 768
+      ? new THREE.Vector3(6.4, 2.8, 7.6)
+      : new THREE.Vector3(5.6, 2.2, 6.6);
     const defaultCamTarget = new THREE.Vector3(0, 0, 0);
     camera.position.copy(defaultCamPos);
 
@@ -493,6 +596,9 @@
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.enablePan = false;
+    controls.rotateSpeed = 0.85;
+    controls.minDistance = 4.2;
+    controls.maxDistance = 14;
     controls.target.copy(defaultCamTarget);
 
     let isResettingCamera = false;
@@ -568,9 +674,6 @@
     const innerMaterial = new THREE.MeshLambertMaterial({ color: 0x14161b });
     const cubieGeometry = new THREE.BoxGeometry(0.96, 0.96, 0.96);
 
-    // Tọa độ tầng theo kích thước:
-    // 3x3: [-1, 0, 1] (spacing = 1)
-    // 2x2: [-0.5, 0.5] (spacing = 1 -> layerCoord * 2 cho số nguyên lẻ -1, 1)
     function getGridCoords(size) {
       return size === 2 ? [-0.5, 0.5] : [-1, 0, 1];
     }
@@ -951,7 +1054,6 @@
       }
     }
 
-    // Kiểm tra đồng màu cả 6 mặt (chuẩn cho cả 2x2 không tâm cố định lẫn 3x3)
     function checkSolved() {
       const maxEdge = cubeSize === 2 ? 0.5 : 1;
       for (const n of checkNormals) {
@@ -977,7 +1079,7 @@
       mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
     }
 
-    // 5. ĐIỀU KHIỂN CHUỘT & PHÍM TIỆN ÍCH (CHẶN CAPTURE TRƯỚC ORBITCONTROLS)
+    // 5. ĐIỀU KHIỂN CHUỘT / CẢM ỨNG & PHÍM TIỆN ÍCH
     renderer.domElement.addEventListener('pointerdown', (e) => {
       if (isAnimating || isQueueRunning || moveQueue.length > 0) {
         e.stopImmediatePropagation();
@@ -1013,7 +1115,8 @@
 
       const deltaX = e.clientX - startMouse.x;
       const deltaY = e.clientY - startMouse.y;
-      if (Math.hypot(deltaX, deltaY) < 12) return;
+      const dragThreshold = e.pointerType === 'touch' ? 16 : 12;
+      if (Math.hypot(deltaX, deltaY) < dragThreshold) return;
 
       isDragging = false;
 
@@ -1089,409 +1192,4 @@
       isAnimating = true;
       currentAngle = 0;
       pivot.scale.copy(rubikGroup.scale);
-      pivot.rotation.set(0, 0, 0);
-      pivot.updateMatrixWorld();
-      setCameraLocked(true);
-
-      const snapped = snapCoord(layerCoord);
-      activeCubies = cubies.filter(c => isSameLayer(c.position[rotationAxis], snapped));
-      activeCubies.forEach(c => pivot.attach(c));
-      pivot.userData.currentLabel = label;
-    }
-
-    function runNextQueuedMove() {
-      if (moveQueue.length === 0) {
-        const finishedScramble = isScrambling;
-        isQueueRunning = false;
-        isScrambling = false;
-        if (finishedScramble) {
-          gameState = 'READY';
-          statusEl.textContent = 'SẴN SÀNG';
-        }
-        render2DNet();
-        if (!isLayerMode) setCameraLocked(false);
-        return;
-      }
-      const nextMove = moveQueue.shift();
-      rotationAxis = nextMove.axis;
-      targetAngle = nextMove.angle;
-      startLayerRotation(nextMove.layer, nextMove.label || '');
-    }
-
-    function scrambleCube(moves = scrambleSteps) {
-      if (isAnimating || isQueueRunning || moveQueue.length > 0) return;
-      resetStats();
-      moveHistory = [];
-      isScrambling = true;
-      isQueueRunning = true;
-
-      // 2x2 chuẩn WCA chỉ xoay 3 mặt R, U, F (tránh xoay dư làm trùng trạng thái)
-      const faces = cubeSize === 2 ? ['R', 'U', 'F'] : ['R', 'L', 'U', 'D', 'F', 'B'];
-      const effectiveMoves = cubeSize === 2 ? Math.min(moves, 11) : moves;
-      const mods = ['', "'", '2'];
-      const tokens = [];
-      let prevAxis = null;
-
-      for (let i = 0; i < effectiveMoves; i++) {
-        let f = faces[Math.floor(Math.random() * faces.length)];
-        while (FACE_SPEC[f].axis === prevAxis) {
-          f = faces[Math.floor(Math.random() * faces.length)];
-        }
-        prevAxis = FACE_SPEC[f].axis;
-
-        const mod = mods[Math.floor(Math.random() * mods.length)];
-        const spec = FACE_SPEC[f];
-        const dir = mod === "'" ? -spec.cw : spec.cw;
-        const count = mod === '2' ? 2 : 1;
-        tokens.push(`${f}${mod}`);
-
-        for (let k = 0; k < count; k++) {
-          moveQueue.push({
-            axis: spec.axis,
-            layer: getFaceLayerCoord(spec.sign),
-            angle: dir * (Math.PI / 2),
-            label: `${f}${mod}`
-          });
-        }
-      }
-
-      lastScrambleNotation = tokens.join(' ');
-      scrambleTextEl.textContent = lastScrambleNotation;
-      setCameraLocked(true);
-      runNextQueuedMove();
-    }
-
-    function replayLastScramble() {
-      if (!lastScrambleNotation || isAnimating || isQueueRunning || moveQueue.length > 0) return;
-      const steps = parseAlgorithm(lastScrambleNotation);
-      if (!steps) return;
-      resetCube();
-      gameState = 'READY';
-      isScrambling = false;
-      isQueueRunning = true;
-      moveQueue = steps;
-      scrambleTextEl.textContent = lastScrambleNotation;
-      setCameraLocked(true);
-      runNextQueuedMove();
-    }
-
-    function parseAlgorithm(text) {
-      const tokens = text.trim().toUpperCase().split(/\s+/).filter(Boolean);
-      if (tokens.length === 0) return null;
-
-      const steps = [];
-      for (const tok of tokens) {
-        const match = tok.match(/^([RLUDFBM])(['2])?$/);
-        if (!match) return null;
-        const face = match[1];
-        const suffix = match[2] || '';
-
-        if (face === 'M') {
-          if (cubeSize === 2) return null;
-          const dir = suffix === "'" ? 1 : -1;
-          const quarter = dir * (Math.PI / 2);
-          const count = suffix === '2' ? 2 : 1;
-          for (let k = 0; k < count; k++) {
-            steps.push({ axis: 'x', layer: 0, angle: quarter, label: tok });
-          }
-          continue;
-        }
-
-        const spec = FACE_SPEC[face];
-        const dir = suffix === "'" ? -spec.cw : spec.cw;
-        const quarter = dir * (Math.PI / 2);
-        const count = suffix === '2' ? 2 : 1;
-        for (let k = 0; k < count; k++) {
-          steps.push({
-            axis: spec.axis,
-            layer: getFaceLayerCoord(spec.sign),
-            angle: quarter,
-            label: tok
-          });
-        }
-      }
-      return steps;
-    }
-
-    function applyAlgorithm() {
-      if (isAnimating || isQueueRunning || moveQueue.length > 0) return;
-      const steps = parseAlgorithm(algInputEl.value);
-      if (!steps) {
-        statusEl.textContent = cubeSize === 2
-          ? '2×2 không có bước M hoặc sai cú pháp!'
-          : 'Thuật toán chưa đúng!';
-        return;
-      }
-      statusEl.textContent = '';
-      if (gameState === 'IDLE') {
-        gameState = 'READY';
-      }
-      isScrambling = false;
-      isQueueRunning = true;
-      moveQueue = steps;
-      setCameraLocked(true);
-      runNextQueuedMove();
-    }
-
-    function undoMove() {
-      if (isAnimating || isQueueRunning || moveQueue.length > 0 || moveHistory.length === 0) return;
-      const lastMove = moveHistory.pop();
-      isUndoing = true;
-      rotationAxis = lastMove.axis;
-      targetAngle = -lastMove.angle;
-      startLayerRotation(lastMove.layer, '');
-    }
-
-    function resetCube() {
-      moveQueue = [];
-      isQueueRunning = false;
-      isScrambling = false;
-      moveHistory = [];
-      isUndoing = false;
-      isAnimating = false;
-      isLayerMode = false;
-      isDragging = false;
-      currentAngle = 0;
-      targetAngle = 0;
-      pivot.rotation.set(0, 0, 0);
-      pivot.updateMatrixWorld();
-
-      cubies.forEach(c => {
-        rubikGroup.add(c);
-        c.position.copy(c.userData.initPos);
-        c.quaternion.copy(c.userData.initQuat);
-        c.updateMatrix();
-      });
-
-      resetStats();
-      render2DNet();
-      setCameraLocked(false);
-    }
-
-    function switchCubeSize(newSize) {
-      if (cubeSize === newSize && cubies.length > 0) return;
-      cubeSize = newSize;
-      moveQueue = [];
-      isQueueRunning = false;
-      isScrambling = false;
-      moveHistory = [];
-      isUndoing = false;
-      isAnimating = false;
-      isLayerMode = false;
-      isDragging = false;
-      currentAngle = 0;
-      targetAngle = 0;
-      pivot.rotation.set(0, 0, 0);
-      pivot.updateMatrixWorld();
-
-      buildCubeMesh(cubeSize);
-      lastScrambleNotation = '';
-      scrambleTextEl.textContent = 'Nhấn Xáo trộn (Space) để tạo dãy công thức';
-      netTitleEl.textContent = cubeSize === 2 ? 'Scramble 2D (2×2)' : 'Scramble 2D (3×3)';
-      algNoteEl.textContent = cubeSize === 2
-        ? "Hỗ trợ R, L, U, D, F, B (kèm ' ngược chiều, 2 xoay 180°)."
-        : "Hỗ trợ R, L, U, D, F, B, M (kèm ' ngược chiều, 2 xoay 180°).";
-
-      resetStats();
-      updateBestHUD();
-      render2DNet();
-      setCameraLocked(false);
-    }
-
-    document.querySelectorAll('#cube-size-group .seg-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('#cube-size-group .seg-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        switchCubeSize(Number(btn.dataset.size));
-        btn.blur();
-      });
-    });
-
-    document.querySelectorAll('#scramble-steps-group .seg-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('#scramble-steps-group .seg-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        scrambleSteps = Number(btn.dataset.steps);
-        btn.blur();
-      });
-    });
-
-    document.querySelectorAll('#speed-group .seg-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('#speed-group .seg-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        rotateSpeed = Number(btn.dataset.speed);
-        btn.blur();
-      });
-    });
-
-    btnToggleNetEl.addEventListener('click', (e) => {
-      e.currentTarget.blur();
-      toggle2DNet();
-    });
-
-    document.getElementById('btn-scramble').addEventListener('click', (e) => {
-      e.currentTarget.blur();
-      scrambleCube(scrambleSteps);
-    });
-    document.getElementById('btn-replay-scramble').addEventListener('click', (e) => {
-      e.currentTarget.blur();
-      replayLastScramble();
-    });
-    document.getElementById('btn-undo').addEventListener('click', (e) => {
-      e.currentTarget.blur();
-      undoMove();
-    });
-    document.getElementById('btn-reset').addEventListener('click', (e) => {
-      e.currentTarget.blur();
-      resetCube();
-    });
-    document.getElementById('btn-cam').addEventListener('click', (e) => {
-      e.currentTarget.blur();
-      resetCameraView();
-    });
-    document.getElementById('btn-apply-alg').addEventListener('click', (e) => {
-      e.currentTarget.blur();
-      applyAlgorithm();
-    });
-    algInputEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        applyAlgorithm();
-      }
-    });
-
-    window.addEventListener('keydown', (e) => {
-      if (document.activeElement === algInputEl) return;
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-
-      if (e.code === 'KeyC') {
-        e.preventDefault();
-        resetCameraView();
-      } else if (e.code === 'Space') {
-        e.preventDefault();
-        scrambleCube(scrambleSteps);
-      } else if (e.code === 'Escape') {
-        e.preventDefault();
-        resetCube();
-      } else if (e.code === 'KeyZ') {
-        e.preventDefault();
-        undoMove();
-      }
-    });
-
-    // 6. VÒNG LẶP HIỂN THỊ
-    function animate() {
-      requestAnimationFrame(animate);
-
-      if (isResettingCamera) {
-        camera.position.lerp(defaultCamPos, 0.12);
-        controls.target.lerp(defaultCamTarget, 0.12);
-        if (
-          camera.position.distanceTo(defaultCamPos) < 0.02 &&
-          controls.target.distanceTo(defaultCamTarget) < 0.02
-        ) {
-          camera.position.copy(defaultCamPos);
-          controls.target.copy(defaultCamTarget);
-          isResettingCamera = false;
-        }
-      }
-
-      if (isAnimating) {
-        const step = targetAngle * rotateSpeed;
-        if (Math.abs(targetAngle - currentAngle) <= Math.abs(step)) {
-          const completedAngle = targetAngle;
-          const completedAxis = rotationAxis;
-          const completedLabel = pivot.userData.currentLabel || '';
-          const wasScrambling = isScrambling;
-          const wasQueue = isQueueRunning;
-
-          pivot.rotation[completedAxis] = completedAngle;
-          pivot.updateMatrixWorld();
-
-          activeCubies.forEach(c => {
-            rubikGroup.attach(c);
-            c.position.set(
-              snapCoord(c.position.x),
-              snapCoord(c.position.y),
-              snapCoord(c.position.z)
-            );
-            c.updateMatrixWorld();
-          });
-
-          const snappedLayer = activeCubies.length > 0
-            ? snapCoord(activeCubies[0].position[completedAxis])
-            : 0;
-
-          pivot.rotation.set(0, 0, 0);
-          pivot.userData.currentLabel = '';
-          pivot.updateMatrixWorld();
-          activeCubies = [];
-          currentAngle = 0;
-          targetAngle = 0;
-          isAnimating = false;
-
-          render2DNet();
-
-          if (!wasScrambling && !isUndoing) {
-            moveHistory.push({
-              axis: completedAxis,
-              layer: snappedLayer,
-              angle: completedAngle
-            });
-            if (completedLabel) {
-              loggedNotations.push(completedLabel);
-              updateMoveLogUI();
-            }
-          }
-          if (isUndoing && loggedNotations.length > 0) {
-            loggedNotations.pop();
-            updateMoveLogUI();
-          }
-          isUndoing = false;
-
-          if (wasQueue) {
-            runNextQueuedMove();
-          } else {
-            if (gameState === 'SOLVING') {
-              statusEl.textContent = '';
-              moveCount++;
-              updateHUD();
-
-              if (checkSolved()) {
-                const elapsedMs = performance.now() - startTime;
-                timerEl.textContent = formatTime(elapsedMs);
-                stopTimer();
-                gameState = 'IDLE';
-                const isNewBest = recordSolveIfBest(elapsedMs, moveCount);
-                statusEl.textContent = isNewBest ? 'HOÀN THÀNH! (KỶ LỤC MỚI)' : 'HOÀN THÀNH!';
-              }
-            }
-            if (!isLayerMode) setCameraLocked(false);
-          }
-        } else {
-          currentAngle += step;
-          pivot.rotation[rotationAxis] = currentAngle;
-        }
-      }
-
-      if (controls.enabled) {
-        controls.update();
-      }
-      renderer.render(scene, camera);
-    }
-
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
-
-    buildCubeMesh(cubeSize);
-    updateBestHUD();
-    updateMoveLogUI();
-    render2DNet();
-    animate();
-  </script>
-</body>
-</html>
+      pivot.rotation.set(0, 
